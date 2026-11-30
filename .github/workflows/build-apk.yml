@@ -1,0 +1,340 @@
+name: Build Max Share & Max Lite APKs (Arm, Arm64 & Universal)
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      new_features:
+        description: 'New Features (optional, auto-detected from commits if blank)'
+        required: false
+        type: string
+      fixes:
+        description: 'Fixes (optional, auto-detected from commits if blank)'
+        required: false
+        type: string
+      improvements:
+        description: 'Improvements (optional, auto-detected from commits if blank)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Max Share & Max Lite (Arm, Arm64 & Universal APKs)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK & Accept Licenses
+        run: |
+          ANDROID_SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$ANDROID_SDK/cmdline-tools"
+
+          SDKMANAGER=""
+          if [ -x "$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager"
+          else
+            FOUND_SM=$(find "$ANDROID_SDK/cmdline-tools" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)
+            if [ -n "$FOUND_SM" ] && [ -x "$FOUND_SM" ]; then
+              SDKMANAGER="$FOUND_SM"
+            fi
+          fi
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Downloading Android command-line tools..."
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
+            mkdir -p /tmp/cmdline-extract
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-extract
+            rm -rf "$ANDROID_SDK/cmdline-tools/latest"
+            mv /tmp/cmdline-extract/cmdline-tools "$ANDROID_SDK/cmdline-tools/latest"
+            rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-extract
+            SDKMANAGER="$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
+          echo "ANDROID_HOME=$ANDROID_SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$ANDROID_SDK/platform-tools" >> "$GITHUB_PATH"
+
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_SDK" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_SDK" "platform-tools"
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Determine Release Version
+        id: version
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            RELEASE_TAG="${{ github.ref_name }}"
+          else
+            RELEASE_TAG="v1.0.${{ github.run_number }}"
+          fi
+          APP_VERSION_NAME="${RELEASE_TAG#v}"
+          APP_VERSION_CODE=$((1000 + ${{ github.run_number }}))
+          echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "version_name=$APP_VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$APP_VERSION_CODE" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare Signing Keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_STORE_PASS: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          KEYSTORE_OUT="${{ github.workspace }}/my-upload-key.jks"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_OUT"
+            echo "KEYSTORE_PATH=$KEYSTORE_OUT" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$SECRET_STORE_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$SECRET_KEY_PASS" >> "$GITHUB_ENV"
+          elif [ -f "${{ github.workspace }}/debug.keystore.base64" ]; then
+            echo "Using repository debug.keystore.base64 for consistent signing across app updates."
+            base64 -d "${{ github.workspace }}/debug.keystore.base64" > "$KEYSTORE_OUT"
+            keytool -changealias -noprompt \
+              -keystore "$KEYSTORE_OUT" \
+              -alias androiddebugkey \
+              -destalias upload \
+              -storepass android
+            echo "KEYSTORE_PATH=$KEYSTORE_OUT" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=android" >> "$GITHUB_ENV"
+          else
+            DEFAULT_PASS="maxshare_release_key"
+            keytool -genkeypair -noprompt \
+              -keystore "$KEYSTORE_OUT" \
+              -alias upload \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$DEFAULT_PASS" -keypass "$DEFAULT_PASS" \
+              -dname "CN=Vilson Sonkar, O=Max Share, C=IN"
+            echo "KEYSTORE_PATH=$KEYSTORE_OUT" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$DEFAULT_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$DEFAULT_PASS" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Max Share & Max Lite Release APKs
+        run: |
+          gradle :app:assembleRelease :lite:assembleRelease -PsplitApk \
+            -PappVersionCode="${{ steps.version.outputs.version_code }}" \
+            -PappVersionName="${{ steps.version.outputs.version_name }}" \
+            --no-daemon
+
+      - name: Prepare APK Artifacts, Sizes & Release Notes
+        id: apks
+        env:
+          INPUT_NEW_FEATURES: ${{ inputs.new_features }}
+          INPUT_FIXES: ${{ inputs.fixes }}
+          INPUT_IMPROVEMENTS: ${{ inputs.improvements }}
+        run: |
+          mkdir -p "${{ github.workspace }}/release-apks"
+          RELEASE_TAG="${{ steps.version.outputs.release_tag }}"
+          APP_VERSION_NAME="${{ steps.version.outputs.version_name }}"
+          APP_VERSION_CODE="${{ steps.version.outputs.version_code }}"
+          echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "version_name=$APP_VERSION_NAME" >> "$GITHUB_OUTPUT"
+
+          # Max Share APKs
+          SHARE_ARM_SRC=$(find app/build/outputs/apk/release -name "*armeabi-v7a*.apk" | head -n 1)
+          SHARE_ARM64_SRC=$(find app/build/outputs/apk/release -name "*arm64-v8a*.apk" | head -n 1)
+          SHARE_UNIV_SRC=$(find app/build/outputs/apk/release -name "*universal*.apk" | head -n 1)
+
+          # Max Lite APKs
+          LITE_ARM_SRC=$(find lite/build/outputs/apk/release -name "*armeabi-v7a*.apk" | head -n 1)
+          LITE_ARM64_SRC=$(find lite/build/outputs/apk/release -name "*arm64-v8a*.apk" | head -n 1)
+          LITE_UNIV_SRC=$(find lite/build/outputs/apk/release -name "*universal*.apk" | head -n 1)
+
+          if [ -z "$SHARE_ARM_SRC" ] || [ -z "$SHARE_ARM64_SRC" ] || [ -z "$SHARE_UNIV_SRC" ] || \
+             [ -z "$LITE_ARM_SRC" ] || [ -z "$LITE_ARM64_SRC" ] || [ -z "$LITE_UNIV_SRC" ]; then
+            echo "Failed to locate Arm, Arm64, or universal APKs"
+            ls -la app/build/outputs/apk/release || true
+            ls -la lite/build/outputs/apk/release || true
+            exit 1
+          fi
+
+          SHARE_ARM_NAME="MaxShare-${APP_VERSION_NAME}-Arm.apk"
+          SHARE_ARM64_NAME="MaxShare-${APP_VERSION_NAME}-Arm64.apk"
+          SHARE_UNIV_NAME="MaxShare-${APP_VERSION_NAME}-universal.apk"
+
+          LITE_ARM_NAME="MaxLite-${APP_VERSION_NAME}-Arm.apk"
+          LITE_ARM64_NAME="MaxLite-${APP_VERSION_NAME}-Arm64.apk"
+          LITE_UNIV_NAME="MaxLite-${APP_VERSION_NAME}-universal.apk"
+
+          cp "$SHARE_ARM_SRC" "${{ github.workspace }}/release-apks/${SHARE_ARM_NAME}"
+          cp "$SHARE_ARM64_SRC" "${{ github.workspace }}/release-apks/${SHARE_ARM64_NAME}"
+          cp "$SHARE_UNIV_SRC" "${{ github.workspace }}/release-apks/${SHARE_UNIV_NAME}"
+
+          cp "$LITE_ARM_SRC" "${{ github.workspace }}/release-apks/${LITE_ARM_NAME}"
+          cp "$LITE_ARM64_SRC" "${{ github.workspace }}/release-apks/${LITE_ARM64_NAME}"
+          cp "$LITE_UNIV_SRC" "${{ github.workspace }}/release-apks/${LITE_UNIV_NAME}"
+
+          SHARE_ARM_SIZE=$(du -h "${{ github.workspace }}/release-apks/${SHARE_ARM_NAME}" | cut -f1)
+          SHARE_ARM64_SIZE=$(du -h "${{ github.workspace }}/release-apks/${SHARE_ARM64_NAME}" | cut -f1)
+          SHARE_UNIV_SIZE=$(du -h "${{ github.workspace }}/release-apks/${SHARE_UNIV_NAME}" | cut -f1)
+
+          LITE_ARM_SIZE=$(du -h "${{ github.workspace }}/release-apks/${LITE_ARM_NAME}" | cut -f1)
+          LITE_ARM64_SIZE=$(du -h "${{ github.workspace }}/release-apks/${LITE_ARM64_NAME}" | cut -f1)
+          LITE_UNIV_SIZE=$(du -h "${{ github.workspace }}/release-apks/${LITE_UNIV_NAME}" | cut -f1)
+
+          echo "share_arm_name=$SHARE_ARM_NAME" >> "$GITHUB_OUTPUT"
+          echo "share_arm64_name=$SHARE_ARM64_NAME" >> "$GITHUB_OUTPUT"
+          echo "share_univ_name=$SHARE_UNIV_NAME" >> "$GITHUB_OUTPUT"
+          echo "lite_arm_name=$LITE_ARM_NAME" >> "$GITHUB_OUTPUT"
+          echo "lite_arm64_name=$LITE_ARM64_NAME" >> "$GITHUB_OUTPUT"
+          echo "lite_univ_name=$LITE_UNIV_NAME" >> "$GITHUB_OUTPUT"
+
+          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
+          if [ -n "$PREV_TAG" ]; then
+            COMMIT_RANGE="${PREV_TAG}..HEAD"
+          else
+            COMMIT_RANGE="-n 15"
+          fi
+
+          NEW_FEATURES_LIST=""
+          FIXES_LIST=""
+          IMPROVEMENTS_LIST=""
+
+          while IFS= read -r msg; do
+            [ -z "$msg" ] && continue
+            lower=$(printf '%s' "$msg" | tr '[:upper:]' '[:lower:]')
+            case "$lower" in
+              feat*|add*|new*|support*|implement*)
+                NEW_FEATURES_LIST="${NEW_FEATURES_LIST}- ${msg}"$'\n'
+                ;;
+              fix*|bug*|hotfix*|patch*|resolve*|crash*)
+                FIXES_LIST="${FIXES_LIST}- ${msg}"$'\n'
+                ;;
+              *)
+                IMPROVEMENTS_LIST="${IMPROVEMENTS_LIST}- ${msg}"$'\n'
+                ;;
+            esac
+          done < <(git log $COMMIT_RANGE --no-merges --pretty=format:"%s" 2>/dev/null || true)
+
+          if [ -n "$INPUT_NEW_FEATURES" ]; then
+            NEW_FEATURES_LIST="- ${INPUT_NEW_FEATURES}"$'\n'
+          elif [ -z "$NEW_FEATURES_LIST" ]; then
+            NEW_FEATURES_LIST="- No new features added in this release."$'\n'
+          fi
+
+          if [ -n "$INPUT_FIXES" ]; then
+            FIXES_LIST="- ${INPUT_FIXES}"$'\n'
+          elif [ -z "$FIXES_LIST" ]; then
+            FIXES_LIST="- No bug fixes recorded in this release."$'\n'
+          fi
+
+          if [ -n "$INPUT_IMPROVEMENTS" ]; then
+            IMPROVEMENTS_LIST="- ${INPUT_IMPROVEMENTS}"$'\n'
+          elif [ -z "$IMPROVEMENTS_LIST" ]; then
+            IMPROVEMENTS_LIST="- General stability, performance, and build improvements."$'\n'
+          fi
+
+          NOTES_FILE="${{ github.workspace }}/release-apks/release-notes.md"
+          {
+            echo "## Max Share & Max Lite (${RELEASE_TAG})"
+            echo ""
+            echo "- **Version:** ${APP_VERSION_NAME} (Build ${APP_VERSION_CODE})"
+            echo "- **Developer:** Vilson Sonkar"
+            echo "- **Supported Android:** Android 9.0 (API 28) – Android 16 (API 36)"
+            echo "- **Side-by-Side & Cross-App Sharing:** **Max Share** (\`com.big.share\`) and **Max Lite** (\`com.big.share.lite\`) use separate package IDs so both apps can be installed together on the same device and transfer files with each other."
+            echo ""
+            echo "### Feature Comparison: Max Share vs Max Lite"
+            echo "| Feature | Max Share (Full) | Max Lite (Lightweight) |"
+            echo "|---|---|---|"
+            echo "| **Package ID** | \`com.big.share\` | \`com.big.share.lite\` |"
+            echo "| **APK Prefix** | \`MaxShare-${APP_VERSION_NAME}-*\` | \`MaxLite-${APP_VERSION_NAME}-*\` |"
+            echo "| **File Selection** | Built-in File Picker (Images, Videos, Music, Apps, APKs, Storage Browser, Hidden Folders) + System Browser | Android System File Browser only (no built-in file picker) |"
+            echo "| **UI & Icons** | Material Design UI & Material Icon toggles (plus Classic mode) & Dynamic Colors | Classic UI & Classic Icons only (no Material Design) |"
+            echo "| **Transfer Notification** | Live progress notification (file/folder name, transferred/total size, %, progress bar) | No sharing details notification |"
+            echo "| **Background Transfers** | Continues active transfers seamlessly in background via Foreground Service | Stops immediately when closed from Recent Apps (minimal essential guard while active only) |"
+            echo "| **Memory & Performance** | Pre-scans device media/files/apps with thumbnail & disk index caching | Zero startup scanning, zero thumbnail/disk caches, 32 KB low-RAM transfer buffers |"
+            echo "| **Permissions** | Nearby Wi-Fi/Bluetooth, All Files / Media, Notifications | Nearby Wi-Fi/Bluetooth only (Location on Android 12 and below) |"
+            echo ""
+            echo "### Max Share Downloads (Full Feature — \`com.big.share\`)"
+            echo "- Best for full-featured sharing with built-in media/APK/storage browsing, Material Design UI, and live transfer progress notifications."
+            echo ""
+            echo "| Architecture | APK File | Size |"
+            echo "|---|---|---|"
+            echo "| Arm (\`armeabi-v7a\`) | \`${SHARE_ARM_NAME}\` | ${SHARE_ARM_SIZE} |"
+            echo "| Arm64 (\`arm64-v8a\`) | \`${SHARE_ARM64_NAME}\` | ${SHARE_ARM64_SIZE} |"
+            echo "| Universal | \`${SHARE_UNIV_NAME}\` | ${SHARE_UNIV_SIZE} |"
+            echo ""
+            echo "### Max Lite Downloads (Low-RAM & Classic — \`com.big.share.lite\`)"
+            echo "- Best for low-RAM or older devices that need ultra-light memory usage, system file browsing, no Material Design overhead, and no post-close background service."
+            echo ""
+            echo "| Architecture | APK File | Size |"
+            echo "|---|---|---|"
+            echo "| Arm (\`armeabi-v7a\`) | \`${LITE_ARM_NAME}\` | ${LITE_ARM_SIZE} |"
+            echo "| Arm64 (\`arm64-v8a\`) | \`${LITE_ARM64_NAME}\` | ${LITE_ARM64_SIZE} |"
+            echo "| Universal | \`${LITE_UNIV_NAME}\` | ${LITE_UNIV_SIZE} |"
+            echo ""
+            echo "### New Features"
+            printf '%s' "$NEW_FEATURES_LIST"
+            echo ""
+            echo "### Fixes"
+            printf '%s' "$FIXES_LIST"
+            echo ""
+            echo "### Improvements"
+            printf '%s' "$IMPROVEMENTS_LIST"
+          } > "$NOTES_FILE"
+
+      - name: Upload Max Share APKs
+        uses: actions/upload-artifact@v7
+        with:
+          name: MaxShare-${{ steps.apks.outputs.version_name }}-APKs
+          path: |
+            release-apks/${{ steps.apks.outputs.share_arm_name }}
+            release-apks/${{ steps.apks.outputs.share_arm64_name }}
+            release-apks/${{ steps.apks.outputs.share_univ_name }}
+
+      - name: Upload Max Lite APKs
+        uses: actions/upload-artifact@v7
+        with:
+          name: MaxLite-${{ steps.apks.outputs.version_name }}-APKs
+          path: |
+            release-apks/${{ steps.apks.outputs.lite_arm_name }}
+            release-apks/${{ steps.apks.outputs.lite_arm64_name }}
+            release-apks/${{ steps.apks.outputs.lite_univ_name }}
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.apks.outputs.release_tag }}"
+          FILES=(
+            "release-apks/${{ steps.apks.outputs.share_arm_name }}"
+            "release-apks/${{ steps.apks.outputs.share_arm64_name }}"
+            "release-apks/${{ steps.apks.outputs.share_univ_name }}"
+            "release-apks/${{ steps.apks.outputs.lite_arm_name }}"
+            "release-apks/${{ steps.apks.outputs.lite_arm64_name }}"
+            "release-apks/${{ steps.apks.outputs.lite_univ_name }}"
+          )
+          NOTES_FILE="release-apks/release-notes.md"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+            gh release edit "$TAG" --notes-file "$NOTES_FILE"
+          else
+            gh release create "$TAG" "${FILES[@]}" \
+              --title "Max Share & Max Lite $TAG" \
+              --latest \
+              --notes-file "$NOTES_FILE"
+          fi
+
+      - name: Write Release Summary to Job Summary
+        run: |
+          cat release-apks/release-notes.md >> "$GITHUB_STEP_SUMMARY"

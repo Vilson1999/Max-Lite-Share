@@ -1,0 +1,275 @@
+package com.example.lite.ui.components
+
+import android.app.Activity
+import android.view.WindowManager
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlin.math.min
+import kotlin.math.sin
+
+@Composable
+fun KeepScreenOnEffect() {
+    val context = LocalContext.current
+    DisposableEffect(Unit) {
+        val window = (context as? Activity)?.window
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+}
+
+fun Modifier.atmosphericGlow(
+    primaryGlow: Color,
+    secondaryGlow: Color
+): Modifier {
+    return this.drawBehind {
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(primaryGlow.copy(alpha = 0.14f), Color.Transparent),
+                center = Offset(size.width * 0.15f, size.height * 0.12f),
+                radius = size.width * 0.85f
+            ),
+            radius = size.width * 0.85f,
+            center = Offset(size.width * 0.15f, size.height * 0.12f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(secondaryGlow.copy(alpha = 0.12f), Color.Transparent),
+                center = Offset(size.width * 0.9f, size.height * 0.82f),
+                radius = size.width * 0.75f
+            ),
+            radius = size.width * 0.75f,
+            center = Offset(size.width * 0.9f, size.height * 0.82f)
+        )
+    }
+}
+
+@Composable
+fun BackIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surfaceVariant)
+            .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .testTag("top_bar_back_button"),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = AppIcons.ArrowBack,
+            contentDescription = "Back",
+            tint = colors.onSurface,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+fun AppTopBar(
+    title: String,
+    subtitle: String? = null,
+    onBackClick: (() -> Unit)? = null,
+    actions: @Composable (() -> Unit)? = null
+) {
+    val colors = MaterialTheme.colorScheme
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            if (onBackClick != null) {
+                BackIconButton(onClick = onBackClick)
+                Spacer(modifier = Modifier.width(12.dp))
+            }
+            Column {
+                if (title.isNotEmpty()) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        if (actions != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            actions()
+        }
+    }
+}
+
+@Composable
+fun PulseAnimation(
+    modifier: Modifier = Modifier,
+    pulseColor: Color = MaterialTheme.colorScheme.primary,
+    @DrawableRes avatarDrawableRes: Int? = null,
+    avatarSize: Dp = 112.dp,
+    isActive: Boolean = true
+) {
+    val activeFactor by animateFloatAsState(
+        targetValue = if (isActive) 1f else 0f,
+        animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+        label = "ActivePulseFactor"
+    )
+
+    val transition = rememberInfiniteTransition(label = "PulseTransition")
+
+    val wavePhase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "PulseWavePhase"
+    )
+
+    val colors = MaterialTheme.colorScheme
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val maxRadius = min(size.width, size.height) / 2f - 8.dp.toPx()
+            if (maxRadius <= 0f) return@Canvas
+
+            val startRadius = if (avatarDrawableRes != null) {
+                (avatarSize.toPx() / 2f).coerceAtMost(maxRadius * 0.72f)
+            } else {
+                0f
+            }
+
+            if (activeFactor > 0.01f) {
+                val waveCount = 2
+                for (i in 0 until waveCount) {
+                    val p = (wavePhase + i.toFloat() / waveCount) % 1f
+                    val easedP = 1f - (1f - p) * (1f - p)
+                    val waveRadius = startRadius + (maxRadius - startRadius) * easedP
+                    val fade = sin(p * Math.PI).toFloat().coerceIn(0f, 1f)
+                    val strokeAlpha = fade * 0.50f * activeFactor
+                    val strokeWidth = (2.dp - 0.8.dp * easedP).toPx().coerceAtLeast(1.dp.toPx())
+
+                    drawCircle(
+                        color = pulseColor.copy(alpha = fade * 0.10f * activeFactor),
+                        radius = waveRadius,
+                        center = center
+                    )
+                    drawCircle(
+                        color = pulseColor.copy(alpha = strokeAlpha),
+                        radius = waveRadius,
+                        center = center,
+                        style = Stroke(width = strokeWidth)
+                    )
+                }
+            }
+        }
+
+        if (avatarDrawableRes != null) {
+            Box(
+                modifier = Modifier
+                    .size(avatarSize)
+                    .clip(CircleShape)
+                    .background(colors.surface)
+                    .border(2.5.dp, pulseColor, CircleShape)
+                    .testTag("radar_user_avatar"),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = avatarDrawableRes),
+                    contentDescription = "User photo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(3.dp)
+                        .clip(CircleShape)
+                )
+            }
+        }
+    }
+}
+
+fun getFileIcon(mimeType: String, fileName: String): ImageVector {
+    val lowerName = fileName.lowercase()
+    return when {
+        lowerName.endsWith(".apk") || mimeType.contains("package-archive") -> AppIcons.Apps
+        mimeType.startsWith("image/") || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg") || lowerName.endsWith(".png") || lowerName.endsWith(".webp") -> AppIcons.Image
+        mimeType.startsWith("video/") || lowerName.endsWith(".mp4") || lowerName.endsWith(".mkv") || lowerName.endsWith(".mov") -> AppIcons.Movie
+        mimeType.startsWith("audio/") || lowerName.endsWith(".mp3") || lowerName.endsWith(".wav") || lowerName.endsWith(".flac") || lowerName.endsWith(".m4a") -> AppIcons.MusicNote
+        lowerName.endsWith(".zip") || lowerName.endsWith(".rar") || lowerName.endsWith(".7z") || lowerName.endsWith(".tar") -> AppIcons.FolderZip
+        mimeType.contains("pdf") || lowerName.endsWith(".pdf") || lowerName.endsWith(".doc") || lowerName.endsWith(".docx") || lowerName.endsWith(".txt") -> AppIcons.Description
+        else -> AppIcons.InsertDriveFile
+    }
+}
