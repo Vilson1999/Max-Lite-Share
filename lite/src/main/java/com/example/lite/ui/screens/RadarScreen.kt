@@ -137,30 +137,6 @@ fun RadarScreen(
                     avatarSize = 104.dp,
                     isActive = isScanning
                 )
-
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(14.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(colors.background.copy(alpha = 0.75f))
-                        .border(1.dp, colors.outline, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(if (isScanning) colors.primary else colors.outlineVariant)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    LiteText(
-                        text = if (isScanning) "SCANNING" else "IDLE",
-                        style = LiteTheme.typography.labelSmall,
-                        color = colors.onSurface
-                    )
-                }
             }
 
             Row(
@@ -209,15 +185,9 @@ fun RadarScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             LiteText(
-                                text = if (isScanning) "Searching for nearby receivers..." else "No users found yet",
+                                text = if (isScanning) "Searching device..." else "No users found yet",
                                 style = LiteTheme.typography.titleMedium,
                                 color = colors.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            LiteText(
-                                text = "Ask the other person to tap Receive on Max Share or Max Lite.",
-                                style = LiteTheme.typography.bodyMedium,
-                                color = colors.onSurfaceVariant
                             )
                         }
                     }

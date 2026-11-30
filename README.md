@@ -1,103 +1,90 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Vilson1999/Big-Share/main/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="Max Share app icon" width="180" />
+  <img src="https://raw.githubusercontent.com/Vilson1999/Big-Share/main/app/src/main/res/drawable/ic_launcher_art.webp" alt="Max Share app icon" width="140" />
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="https://raw.githubusercontent.com/Vilson1999/Big-Share/main/lite/src/main/res/drawable/lite_launcher_art.webp" alt="Max Lite app icon" width="140" />
 </p>
 
-<h1 align="center">Max Share</h1>
+<h1 align="center">Max Share &amp; Max Lite</h1>
 
 <p align="center">
   <strong>Developer:</strong> Vilson Sonkar<br />
-  <strong>Latest release:</strong> <a href="https://github.com/Vilson1999/Big-Share/releases/latest">v1.0.9</a><br />
-  <strong>Package (Max Share):</strong> com.maxshare.vilson<br />
-  <strong>Package (Max Lite):</strong> com.maxlite.vilson<br />
-  <strong>Language:</strong> Kotlin
+  <strong>Latest Release:</strong> <a href="https://github.com/Vilson1999/Big-Share/releases/latest">Releases</a><br />
+  <strong>Max Share Package:</strong> <code>com.maxshare.vilson</code> &nbsp;|&nbsp; <strong>Max Lite Package:</strong> <code>com.maxlite.vilson</code><br />
+  <strong>Language:</strong> Kotlin (Jetpack Compose)
 </p>
 
-<p align="center">Ultra-lite offline file sharing between nearby Android devices using Wi-Fi Direct.</p>
+<p align="center">Fast offline peer-to-peer file sharing between nearby Android devices using Wi-Fi Direct and Bluetooth discovery — available in both full-featured <strong>Max Share</strong> and ultra-lightweight <strong>Max Lite</strong> editions that install side by side and share seamlessly with each other.</p>
 
-## App Details
+## Editions Overview
 
-### Send
+| Feature | Max Share (`com.maxshare.vilson`) | Max Lite (`com.maxlite.vilson`) |
+|---|---|---|
+| **App Icon** | Rounded liquid-glass dual-phone icon | Rounded liquid-glass dual-phone icon with **LITE** label |
+| **File Selection** | Built-in File Picker (Images, Videos, Music, Apps, APKs, Internal & External/SD Storage Browser, Show Hidden Folders) + System Browser | Android System File Browser (`OpenMultipleDocuments`) + System Share Intent |
+| **UI & Icons** | Material Design UI & Material Icon toggles (plus Classic mode) & Dynamic Colors | Classic Compose Foundation UI & Classic Icons only (zero Material Design library) |
+| **Transfer Notification** | Live progress notification (file/folder name, transferred/total size, %, progress bar; no cancel/stop buttons) | No sharing-detail notification |
+| **Background Behavior** | Continues active transfers seamlessly in background when switching apps | Stops immediately when closed from Recent Apps (`stopWithTask="true"`) |
+| **Memory & Optimization** | Pre-scans device media/files/apps with thumbnail & disk index caching | Zero startup scanning, zero thumbnail/disk caches, compressed 96x96 avatars, 32 KB buffers |
+| **Cross-App Sharing** | Sends & receives directly with Max Share and Max Lite | Sends & receives directly with Max Share and Max Lite |
 
-Choose files on your device, discover nearby peers, and send selected files directly to another connected device. The picker supports images, videos, music, installed apps, APK files, and browsing local storage.
+## Key Features
 
-### Receive
+### Send & Receive
+- **Wi-Fi Direct + BLE Discovery:** Discovers nearby receivers offline without internet or a router, displaying user names and avatars over DNS-SD & BLE beacons.
+- **Required Settings Check:** Automatically prompts to enable Wi-Fi, Bluetooth, or Location when opening the Share or Receive screens.
+- **Folder & Multi-File Transfers:** Preserves nested folder structure when sending directories and saves received files to `Downloads/Max Share`, `Downloads/Max Lite`, or a user-chosen SAF folder.
+- **Share App APK:** Built-in **Share App** button to send the installed APK directly to nearby devices.
 
-Make your device discoverable to nearby Max Share devices and prepare to receive incoming files. Received files are saved in the Downloads folder when supported by the device.
+### Me & Settings Folders
+- **Profile Customization:** Set a display name and pick from 10 bundled avatars.
+- **Organized Setting Folders:** Settings are grouped inside expandable folders (`Theme`, `Appearance`, `Storage`) with instant persistence across app exits.
+- **Material & Theme Toggles (Max Share):** Switch between System Default, Dark, and Light themes, and toggle Material Design UI and Material Design Icons independently.
+- **Storage Controls:** Choose a custom receive folder via Android's Storage Access Framework, and browse separated Internal Storage & External/SD Card roots with a **Show Hidden Folders** toggle in Max Share.
 
-### Transfer
+## Releases & APK Downloads
 
-Track transfer progress, speed, and status while files move over a direct peer-to-peer connection. Transfers can also be cancelled.
+GitHub Actions (`.github/workflows/build-apk.yml`) builds compressed, R8-minified **Arm (`armeabi-v7a`)**, **Arm64 (`arm64-v8a`)**, and **Universal** APKs for both **Max Share** and **Max Lite**, compares the new version against the previous release, and publishes all 6 APKs with a full change log:
 
-### Wi-Fi Direct
+- **Max Share:** `MaxShare-<version>-Arm.apk`, `MaxShare-<version>-Arm64.apk`, `MaxShare-<version>-universal.apk`
+- **Max Lite:** `MaxLite-<version>-Arm.apk`, `MaxLite-<version>-Arm64.apk`, `MaxLite-<version>-universal.apk`
 
-Discover nearby devices and establish a local peer-to-peer connection without a router or internet connection.
-
-### Bluetooth Discovery
-
-Bluetooth discovery helpers assist nearby-device discovery alongside Android Wi-Fi Direct APIs.
-
-### Profiles and sharing
-
-Set a display name and avatar for nearby-device identification. Files can also be shared to Max Share from Android's system share menu.
-
-## Screenshots
-
-| | | | |
-|:---:|:---:|:---:|:---:|
-| <img src="https://raw.githubusercontent.com/Vilson1999/Max-Share/main/screenshot-1.png" alt="Screenshot 1" width="220" /> | <img src="https://raw.githubusercontent.com/Vilson1999/Max-Share/main/screenshot-2.png" alt="Screenshot 2" width="220" /> | <img src="https://raw.githubusercontent.com/Vilson1999/Max-Share/main/screenshot-3.png" alt="Screenshot 3" width="220" /> | <img src="https://raw.githubusercontent.com/Vilson1999/Max-Share/main/screenshot-4.png" alt="Screenshot 4" width="220" /> |
-
-## Releases and Updates
-
-The latest published release is **v1.0.9**. The project publishes separate APK downloads for ARMv7 and ARMv8 devices. Open the [latest release](https://github.com/Vilson1999/Big-Share/releases/latest) to download the APK that matches your device architecture.
-
-- [ARMv7 (`armeabi-v7a`) APK](https://github.com/Vilson1999/Big-Share/releases/latest/download/MaxShare-armv7-armeabi-v7a.apk)
-- [ARMv8 (`arm64-v8a`) APK](https://github.com/Vilson1999/Big-Share/releases/latest/download/MaxShare-armv8-arm64-v8a.apk)
-
-GitHub Actions builds and publishes APKs when code is pushed to the configured branches or a version tag is pushed. For builds without a version tag, the release tag is generated automatically from the build run.
+Open the [latest release](https://github.com/Vilson1999/Big-Share/releases/latest) to download the edition and architecture for your device.
 
 ## Technology
 
-- **Primary language:** Kotlin
-- **UI:** Jetpack Compose and Material 3
-- **Platform:** Android
-- **Connectivity:** Android Wi-Fi Direct APIs and Bluetooth discovery helpers
-- **Minimum Android version:** Android 9 (API 28)
-- **Target Android version:** Android 16 (API 36)
-
-## Getting Started
-
-1. Clone this repository and open it in Android Studio.
-2. Allow Gradle to finish syncing.
-3. Connect an Android device that supports Wi-Fi Direct.
-4. Build and run the `app` configuration.
-5. Grant the nearby-device and file-access permissions when prompted.
-6. Enable Wi-Fi and use the Send or Receive flow to connect with another device.
+- **Language:** Kotlin 2.2
+- **UI:** Jetpack Compose (`material3` + `foundation` in Max Share; pure `foundation` without Material Design in Max Lite)
+- **Connectivity:** Android Wi-Fi Direct (`WifiP2pManager`), DNS-SD service discovery, and Bluetooth LE beacons
+- **Min / Target / Compile SDK:** Android 9.0 (API 28) – Android 16 (API 36)
+- **Build & Compression:** AGP 9.1, R8 Full Mode (`isMinifyEnabled = true`, `isShrinkResources = true`), PNG crunching, legacy DEX/JNI compression, and optimized WebP assets
 
 ## Project Structure
 
 ```text
-app/src/main/java/com/example/
-├── model/       # Transfer data models
-├── p2p/         # Wi-Fi Direct and Bluetooth discovery
-├── picker/      # Device media scanning
-├── transfer/    # File transfer engine
-├── ui/          # Compose screens and components
-└── viewmodel/   # App state and UI coordination
+app/src/main/java/com/example/        # Max Share (com.maxshare.vilson)
+├── cache/       # Media thumbnail & index disk cache
+├── model/       # Transfer models & UI settings enums
+├── p2p/         # Wi-Fi Direct & BLE discovery
+├── picker/      # Device media, APK & storage browser
+├── transfer/    # P2P socket engine, foreground service & notifications
+├── ui/          # Jetpack Compose screens, Material/Classic themes & icons
+└── viewmodel/   # App state & transfer coordination
+
+lite/src/main/java/com/example/lite/  # Max Lite (com.maxlite.vilson)
+├── model/       # Lightweight transfer models
+├── p2p/         # Compatible Wi-Fi Direct & BLE discovery
+├── transfer/    # Low-RAM transfer engine & task-bound guard service
+├── ui/          # Pure Compose Foundation screens & Classic icons (no Material3)
+└── viewmodel/   # Lite state coordination
 ```
 
 ## Build Configuration
 
-The Android app's Gradle configuration currently specifies:
-
-- Max Share Application ID: `com.maxshare.vilson`
-- Max Lite Application ID: `com.maxlite.vilson`
-- Version name: `1.0`
-- Version code: `1`
-- Minimum SDK: `28`
-- Target SDK: `36`
-- Compile SDK: `36`
-
-The published GitHub release version is tracked separately from these Gradle values. See `app/build.gradle.kts` for the complete build and dependency configuration.
+- **Max Share Application ID:** `com.maxshare.vilson`
+- **Max Lite Application ID:** `com.maxlite.vilson`
+- **Gradle Version Code / Name:** `12` / `1.0.12` (overridden per release in CI)
+- **Minimum SDK:** `28`
+- **Target / Compile SDK:** `36`
 
 ## License
 

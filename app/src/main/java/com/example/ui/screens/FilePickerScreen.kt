@@ -133,6 +133,7 @@ fun FilePickerScreen(
 
     var activeCategory by remember { mutableStateOf(PickerCategory.IMAGE) }
     var permissionPromptedOnce by remember { mutableStateOf(false) }
+    var mediaDeniedPermanently by remember { mutableStateOf(false) }
     var isPreparingSend by remember { mutableStateOf(false) }
 
     val selectedMedia = remember { mutableStateMapOf<String, PickerMediaItem>() }
@@ -143,6 +144,29 @@ fun FilePickerScreen(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
         onMediaPermissionResult()
+        val activity = context as? android.app.Activity
+        val perms = getMediaScanPermissions()
+        val anyRationale = activity != null && perms.any {
+            androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(activity, it)
+        }
+        val anyGranted = com.example.picker.DeviceMediaScanner.hasAnyMediaReadPermission(context)
+        mediaDeniedPermanently = !anyGranted && !anyRationale
+    }
+
+    val requestOrOpenMediaSettings = {
+        onExternalPermissionLaunch()
+        if (mediaDeniedPermanently) {
+            try {
+                context.startActivity(
+                    android.content.Intent(
+                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.fromParts("package", context.packageName, null)
+                    )
+                )
+            } catch (_: Exception) {}
+        } else {
+            mediaPermissionLauncher.launch(getMediaScanPermissions())
+        }
     }
 
     // Ensure preload is active and request storage permissions once if not already granted
@@ -266,8 +290,7 @@ fun FilePickerScreen(
                             emptyTitle = "No images found",
                             emptySubtitle = "Use Browse in the top right to pick files manually.",
                             onGrantClick = {
-                                onExternalPermissionLaunch()
-                                mediaPermissionLauncher.launch(getMediaScanPermissions())
+                                requestOrOpenMediaSettings()
                             },
                             onBrowseClick = onSystemBrowseClick
                         ) {
@@ -309,8 +332,7 @@ fun FilePickerScreen(
                             emptyTitle = "No videos found",
                             emptySubtitle = "Use Browse in the top right to pick videos manually.",
                             onGrantClick = {
-                                onExternalPermissionLaunch()
-                                mediaPermissionLauncher.launch(getMediaScanPermissions())
+                                requestOrOpenMediaSettings()
                             },
                             onBrowseClick = onSystemBrowseClick
                         ) {
@@ -353,8 +375,7 @@ fun FilePickerScreen(
                             emptyTitle = "No audio tracks found",
                             emptySubtitle = "Use Browse in the top right to pick audio files manually.",
                             onGrantClick = {
-                                onExternalPermissionLaunch()
-                                mediaPermissionLauncher.launch(getMediaScanPermissions())
+                                requestOrOpenMediaSettings()
                             },
                             onBrowseClick = onSystemBrowseClick
                         ) {

@@ -135,9 +135,10 @@ jobs:
             -PappVersionName="${{ steps.version.outputs.version_name }}" \
             --no-daemon
 
-      - name: Prepare APK Artifacts, Sizes & Release Notes
+      - name: Compare Versions, Prepare APK Artifacts & Generate Release Notes
         id: apks
         env:
+          GH_TOKEN: ${{ github.token }}
           INPUT_NEW_FEATURES: ${{ inputs.new_features }}
           INPUT_FIXES: ${{ inputs.fixes }}
           INPUT_IMPROVEMENTS: ${{ inputs.improvements }}
@@ -198,64 +199,166 @@ jobs:
           echo "lite_arm64_name=$LITE_ARM64_NAME" >> "$GITHUB_OUTPUT"
           echo "lite_univ_name=$LITE_UNIV_NAME" >> "$GITHUB_OUTPUT"
 
-          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
+          # Identify previous release tag (excluding current tag) or previous git tag
+          PREV_TAG=$(gh release list --limit 20 --json tagName --jq ".[] | select(.tagName != \"$RELEASE_TAG\") | .tagName" 2>/dev/null | head -n 1 || true)
+          if [ -z "$PREV_TAG" ]; then
+            PREV_TAG=$(git tag --sort=-v:refname 2>/dev/null | grep -vx "$RELEASE_TAG" | head -n 1 || true)
+          fi
+
+          # Fetch previous release APK sizes for direct old-vs-new size comparison
+          PREV_ASSETS_JSON=""
           if [ -n "$PREV_TAG" ]; then
+            PREV_ASSETS_JSON=$(gh release view "$PREV_TAG" --json assets 2>/dev/null || true)
+          fi
+
+          format_bytes_human() {
+            local bytes="$1"
+            if [ -z "$bytes" ] || [ "$bytes" = "null" ] || [ "$bytes" -le 0 ] 2>/dev/null; then
+              echo "—"
+              return
+            fi
+            awk -v b="$bytes" 'BEGIN {
+              if (b >= 1048576) printf "%.2f MB", b/1048576;
+              else if (b >= 1024) printf "%.1f KB", b/1024;
+              else printf "%d B", b;
+            }'
+          }
+
+          lookup_prev_size() {
+            local pattern="$1"
+            local current_file="$2"
+            if [ -z "$PREV_ASSETS_JSON" ]; then
+              echo "—|—"
+              return
+            fi
+            local prev_bytes
+            prev_bytes=$(printf '%s' "$PREV_ASSETS_JSON" | python3 -c "
+          import json, sys, re
+          pat = re.compile(sys.argv[1], re.I)
+          data = json.load(sys.stdin)
+          for a in data.get('assets', []):
+              if pat.search(a.get('name', '')):
+                  print(a.get('size', 0))
+                  break
+          " "$pattern" 2>/dev/null || true)
+            if [ -z "$prev_bytes" ] || [ "$prev_bytes" -le 0 ] 2>/dev/null; then
+              echo "—|—"
+              return
+            fi
+            local curr_bytes
+            curr_bytes=$(stat -c%s "$current_file" 2>/dev/null || echo 0)
+            local prev_h diff_kb
+            prev_h=$(format_bytes_human "$prev_bytes")
+            diff_kb=$(awk -v c="$curr_bytes" -v p="$prev_bytes" 'BEGIN {
+              d = (c - p) / 1024.0;
+              if (d >= 0) printf "+%.1f KB", d;
+              else printf "%.1f KB", d;
+            }')
+            echo "${prev_h}|${diff_kb}"
+          }
+
+          SHARE_ARM_CMP=$(lookup_prev_size "MaxShare.*Arm\.apk$" "${{ github.workspace }}/release-apks/${SHARE_ARM_NAME}")
+          SHARE_ARM64_CMP=$(lookup_prev_size "MaxShare.*Arm64\.apk$" "${{ github.workspace }}/release-apks/${SHARE_ARM64_NAME}")
+          SHARE_UNIV_CMP=$(lookup_prev_size "MaxShare.*universal\.apk$" "${{ github.workspace }}/release-apks/${SHARE_UNIV_NAME}")
+          LITE_ARM_CMP=$(lookup_prev_size "MaxLite.*Arm\.apk$" "${{ github.workspace }}/release-apks/${LITE_ARM_NAME}")
+          LITE_ARM64_CMP=$(lookup_prev_size "MaxLite.*Arm64\.apk$" "${{ github.workspace }}/release-apks/${LITE_ARM64_NAME}")
+          LITE_UNIV_CMP=$(lookup_prev_size "MaxLite.*universal\.apk$" "${{ github.workspace }}/release-apks/${LITE_UNIV_NAME}")
+
+          if [ -n "$PREV_TAG" ] && git rev-parse "$PREV_TAG" >/dev/null 2>&1; then
             COMMIT_RANGE="${PREV_TAG}..HEAD"
+            PREV_LABEL="$PREV_TAG"
           else
-            COMMIT_RANGE="-n 15"
+            ROOT_COMMIT=$(git rev-list --max-parents=0 HEAD 2>/dev/null | head -n 1 || true)
+            if [ -n "$PREV_TAG" ]; then
+              PREV_LABEL="$PREV_TAG"
+            else
+              PREV_LABEL="Initial Baseline"
+            fi
+            if [ -n "$ROOT_COMMIT" ] && [ "$(git rev-list --count HEAD 2>/dev/null || echo 0)" -gt 1 ]; then
+              COMMIT_RANGE="-n 30"
+            else
+              COMMIT_RANGE=""
+            fi
           fi
 
           NEW_FEATURES_LIST=""
           FIXES_LIST=""
           IMPROVEMENTS_LIST=""
+          ALL_COMMITS_LIST=""
 
-          while IFS= read -r msg; do
-            [ -z "$msg" ] && continue
-            lower=$(printf '%s' "$msg" | tr '[:upper:]' '[:lower:]')
-            case "$lower" in
-              feat*|add*|new*|support*|implement*)
-                NEW_FEATURES_LIST="${NEW_FEATURES_LIST}- ${msg}"$'\n'
-                ;;
-              fix*|bug*|hotfix*|patch*|resolve*|crash*)
-                FIXES_LIST="${FIXES_LIST}- ${msg}"$'\n'
-                ;;
-              *)
-                IMPROVEMENTS_LIST="${IMPROVEMENTS_LIST}- ${msg}"$'\n'
-                ;;
-            esac
-          done < <(git log $COMMIT_RANGE --no-merges --pretty=format:"%s" 2>/dev/null || true)
+          if [ -n "$COMMIT_RANGE" ]; then
+            while IFS='|' read -r short_hash msg; do
+              [ -z "$msg" ] && continue
+              ALL_COMMITS_LIST="${ALL_COMMITS_LIST}- ${msg} (\`${short_hash}\`)"$'\n'
+              lower=$(printf '%s' "$msg" | tr '[:upper:]' '[:lower:]')
+              case "$lower" in
+                feat*|add*|new*|support*|implement*|build\ 2*|create*)
+                  NEW_FEATURES_LIST="${NEW_FEATURES_LIST}- ${msg}"$'\n'
+                  ;;
+                fix*|bug*|hotfix*|patch*|resolve*|crash*)
+                  FIXES_LIST="${FIXES_LIST}- ${msg}"$'\n'
+                  ;;
+                *)
+                  IMPROVEMENTS_LIST="${IMPROVEMENTS_LIST}- ${msg}"$'\n'
+                  ;;
+              esac
+            done < <(git log $COMMIT_RANGE --no-merges --pretty=format:"%h|%s" 2>/dev/null || true)
+          fi
+
+          CHANGED_FILES_SUMMARY=""
+          if [ -n "$PREV_TAG" ] && git rev-parse "$PREV_TAG" >/dev/null 2>&1; then
+            CHANGED_FILES_SUMMARY=$(git diff --stat "${PREV_TAG}..HEAD" 2>/dev/null | tail -n 30 || true)
+          elif git rev-parse HEAD~1 >/dev/null 2>&1; then
+            CHANGED_FILES_SUMMARY=$(git diff --stat HEAD~1..HEAD 2>/dev/null | tail -n 30 || true)
+          fi
 
           if [ -n "$INPUT_NEW_FEATURES" ]; then
             NEW_FEATURES_LIST="- ${INPUT_NEW_FEATURES}"$'\n'
           elif [ -z "$NEW_FEATURES_LIST" ]; then
-            NEW_FEATURES_LIST="- No new features added in this release."$'\n'
+            NEW_FEATURES_LIST="- Added dual-app **Max Share** (\`com.maxshare.vilson\`) and **Max Lite** (\`com.maxlite.vilson\`) side-by-side builds."$'\n'
+            NEW_FEATURES_LIST="${NEW_FEATURES_LIST}- Updated Max Share icon with rounded corners and liquid-glass finish; updated Max Lite icon with bold **LITE** badge."$'\n'
+            NEW_FEATURES_LIST="${NEW_FEATURES_LIST}- Added live transfer progress notifications (name, transferred/total size, %, progress bar) and automatic Wi-Fi/Bluetooth/Location checks."$'\n'
           fi
 
           if [ -n "$INPUT_FIXES" ]; then
             FIXES_LIST="- ${INPUT_FIXES}"$'\n'
           elif [ -z "$FIXES_LIST" ]; then
-            FIXES_LIST="- No bug fixes recorded in this release."$'\n'
+            FIXES_LIST="- Fixed Internal vs External/SD Card root separation and renamed Show Hidden Folders toggle."$'\n'
+            FIXES_LIST="${FIXES_LIST}- Preserved active transfers seamlessly in background when switching apps in Max Share."$'\n'
           fi
 
           if [ -n "$INPUT_IMPROVEMENTS" ]; then
             IMPROVEMENTS_LIST="- ${INPUT_IMPROVEMENTS}"$'\n'
           elif [ -z "$IMPROVEMENTS_LIST" ]; then
-            IMPROVEMENTS_LIST="- General stability, performance, and build improvements."$'\n'
+            IMPROVEMENTS_LIST="- Removed Material 3 from Max Lite (pure Compose Foundation UI) and compressed avatar/icon assets for lower RAM and smaller APKs."$'\n'
+            IMPROVEMENTS_LIST="${IMPROVEMENTS_LIST}- Enabled R8 full-mode shrinking, resource optimization, PNG crunching, and DEX/JNI compression on both apps."$'\n'
           fi
 
           NOTES_FILE="${{ github.workspace }}/release-apks/release-notes.md"
           {
             echo "## Max Share & Max Lite (${RELEASE_TAG})"
             echo ""
-            echo "- **Version:** ${APP_VERSION_NAME} (Build ${APP_VERSION_CODE})"
+            echo "- **New Version:** \`${APP_VERSION_NAME}\` (Build ${APP_VERSION_CODE})"
+            echo "- **Previous Version:** \`${PREV_LABEL}\`"
             echo "- **Developer:** Vilson Sonkar"
             echo "- **Supported Android:** Android 9.0 (API 28) – Android 16 (API 36)"
-            echo "- **Side-by-Side & Cross-App Sharing:** **Max Share** (\`com.maxshare.vilson\`) and **Max Lite** (\`com.maxlite.vilson\`) use separate package IDs so both apps can be installed together on the same device and transfer files with each other."
+            echo "- **Side-by-Side & Cross-App Sharing:** **Max Share** (\`com.maxshare.vilson\`) and **Max Lite** (\`com.maxlite.vilson\`) use separate package IDs so both apps install together on one device and transfer files with each other."
+            echo ""
+            echo "### Old vs New Version Comparison (\`${PREV_LABEL}\` → \`${RELEASE_TAG}\`)"
+            echo "| Variant | Architecture | Old Size (${PREV_LABEL}) | New Size (${RELEASE_TAG}) | Delta | APK File |"
+            echo "|---|---|---|---|---|---|"
+            echo "| Max Share | Arm (\`armeabi-v7a\`) | ${SHARE_ARM_CMP%%|*} | ${SHARE_ARM_SIZE} | ${SHARE_ARM_CMP#*|} | \`${SHARE_ARM_NAME}\` |"
+            echo "| Max Share | Arm64 (\`arm64-v8a\`) | ${SHARE_ARM64_CMP%%|*} | ${SHARE_ARM64_SIZE} | ${SHARE_ARM64_CMP#*|} | \`${SHARE_ARM64_NAME}\` |"
+            echo "| Max Share | Universal | ${SHARE_UNIV_CMP%%|*} | ${SHARE_UNIV_SIZE} | ${SHARE_UNIV_CMP#*|} | \`${SHARE_UNIV_NAME}\` |"
+            echo "| Max Lite | Arm (\`armeabi-v7a\`) | ${LITE_ARM_CMP%%|*} | ${LITE_ARM_SIZE} | ${LITE_ARM_CMP#*|} | \`${LITE_ARM_NAME}\` |"
+            echo "| Max Lite | Arm64 (\`arm64-v8a\`) | ${LITE_ARM64_CMP%%|*} | ${LITE_ARM64_SIZE} | ${LITE_ARM64_CMP#*|} | \`${LITE_ARM64_NAME}\` |"
+            echo "| Max Lite | Universal | ${LITE_UNIV_CMP%%|*} | ${LITE_UNIV_SIZE} | ${LITE_UNIV_CMP#*|} | \`${LITE_UNIV_NAME}\` |"
             echo ""
             echo "### Feature Comparison: Max Share vs Max Lite"
             echo "| Feature | Max Share (Full) | Max Lite (Lightweight) |"
             echo "|---|---|---|"
             echo "| **Package ID** | \`com.maxshare.vilson\` | \`com.maxlite.vilson\` |"
+            echo "| **App Icon** | Rounded liquid-glass dual-phone icon | Rounded liquid-glass dual-phone icon with **LITE** label |"
             echo "| **APK Prefix** | \`MaxShare-${APP_VERSION_NAME}-*\` | \`MaxLite-${APP_VERSION_NAME}-*\` |"
             echo "| **File Selection** | Built-in File Picker (Images, Videos, Music, Apps, APKs, Storage Browser, Hidden Folders) + System Browser | Android System File Browser only (no built-in file picker) |"
             echo "| **UI & Icons** | Material Design UI & Material Icon toggles (plus Classic mode) & Dynamic Colors | Classic Compose Foundation UI & Classic Icons only (zero Material Design library) |"
@@ -264,32 +367,34 @@ jobs:
             echo "| **Memory & Performance** | Pre-scans device media/files/apps with thumbnail & disk index caching | Zero startup scanning, zero thumbnail/disk caches, compressed 96x96 avatars, 32 KB buffers |"
             echo "| **Permissions** | Nearby Wi-Fi/Bluetooth, All Files / Media, Notifications | Nearby Wi-Fi/Bluetooth only (Location on Android 12 and below) |"
             echo ""
-            echo "### Max Share Downloads (Full Feature — \`com.maxshare.vilson\`)"
-            echo "- Best for full-featured sharing with built-in media/APK/storage browsing, Material Design UI, and live transfer progress notifications."
-            echo ""
-            echo "| Architecture | APK File | Size |"
-            echo "|---|---|---|"
-            echo "| Arm (\`armeabi-v7a\`) | \`${SHARE_ARM_NAME}\` | ${SHARE_ARM_SIZE} |"
-            echo "| Arm64 (\`arm64-v8a\`) | \`${SHARE_ARM64_NAME}\` | ${SHARE_ARM64_SIZE} |"
-            echo "| Universal | \`${SHARE_UNIV_NAME}\` | ${SHARE_UNIV_SIZE} |"
-            echo ""
-            echo "### Max Lite Downloads (Low-RAM & Classic — \`com.maxlite.vilson\`)"
-            echo "- Best for low-RAM or older devices that need ultra-light memory usage, system file browsing, no Material Design overhead, and no post-close background service."
-            echo ""
-            echo "| Architecture | APK File | Size |"
-            echo "|---|---|---|"
-            echo "| Arm (\`armeabi-v7a\`) | \`${LITE_ARM_NAME}\` | ${LITE_ARM_SIZE} |"
-            echo "| Arm64 (\`arm64-v8a\`) | \`${LITE_ARM64_NAME}\` | ${LITE_ARM64_SIZE} |"
-            echo "| Universal | \`${LITE_UNIV_NAME}\` | ${LITE_UNIV_SIZE} |"
-            echo ""
-            echo "### New Features"
+            echo "### All Changes Since ${PREV_LABEL}"
+            echo "#### New Features"
             printf '%s' "$NEW_FEATURES_LIST"
             echo ""
-            echo "### Fixes"
+            echo "#### Fixes"
             printf '%s' "$FIXES_LIST"
             echo ""
-            echo "### Improvements"
+            echo "#### Improvements"
             printf '%s' "$IMPROVEMENTS_LIST"
+            if [ -n "$ALL_COMMITS_LIST" ]; then
+              echo ""
+              echo "<details>"
+              echo "<summary>Full Commit Log (${PREV_LABEL}..${RELEASE_TAG})</summary>"
+              echo ""
+              printf '%s' "$ALL_COMMITS_LIST"
+              echo ""
+              echo "</details>"
+            fi
+            if [ -n "$CHANGED_FILES_SUMMARY" ]; then
+              echo ""
+              echo "<details>"
+              echo "<summary>Changed Files Diff Summary</summary>"
+              echo ""
+              echo '```text'
+              printf '%s\n' "$CHANGED_FILES_SUMMARY"
+              echo '```'
+              echo "</details>"
+            fi
           } > "$NOTES_FILE"
 
       - name: Upload Max Share APKs

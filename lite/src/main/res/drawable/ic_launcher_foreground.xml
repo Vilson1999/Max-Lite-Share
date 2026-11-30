@@ -1,8 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Ambient drop shadow beneath the floating glass tile -->
     <item
-        android:width="66dp"
-        android:height="66dp"
+        android:width="60dp"
+        android:height="60dp"
+        android:gravity="center"
+        android:top="2dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="13dp" />
+            <solid android:color="#280F172A" />
+        </shape>
+    </item>
+    <item
+        android:width="58dp"
+        android:height="58dp"
+        android:gravity="center"
+        android:top="1dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="12dp" />
+            <solid android:color="#2E0F172A" />
+        </shape>
+    </item>
+
+    <!-- Main rounded-corner glass icon artwork with LITE badge -->
+    <item
+        android:width="56dp"
+        android:height="56dp"
         android:drawable="@drawable/lite_launcher_art"
         android:gravity="center" />
+
+    <!-- Specular glass rim around the rounded-corner tile -->
+    <item
+        android:width="56dp"
+        android:height="56dp"
+        android:gravity="center">
+        <shape android:shape="rectangle">
+            <corners android:radius="11dp" />
+            <stroke
+                android:width="1.2dp"
+                android:color="#CCFFFFFF" />
+        </shape>
+    </item>
+
+    <!-- Curved top-half glossy glass reflection -->
+    <item
+        android:width="52dp"
+        android:height="24dp"
+        android:gravity="center_horizontal|top"
+        android:top="28dp">
+        <shape android:shape="rectangle">
+            <corners
+                android:bottomLeftRadius="22dp"
+                android:bottomRightRadius="22dp"
+                android:topLeftRadius="10dp"
+                android:topRightRadius="10dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#48FFFFFF"
+                android:endColor="#00FFFFFF"
+                android:type="linear" />
+        </shape>
+    </item>
 </layer-list>

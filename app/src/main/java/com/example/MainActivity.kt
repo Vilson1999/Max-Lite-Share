@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.location.LocationManagerCompat
@@ -63,6 +64,7 @@ import com.example.cache.TempFileCacheManager
 import com.example.model.AppScreen
 import com.example.model.AppThemeMode
 import com.example.picker.DeviceBrowser
+import com.example.picker.DeviceMediaScanner
 import com.example.picker.PickerThumbnailCache
 import com.example.ui.screens.FilePickerScreen
 import com.example.ui.screens.HomeScreen
@@ -167,6 +169,11 @@ private enum class RequiredSetting {
     LOCATION
 }
 
+private enum class PermissionPromptMode {
+    RATIONALE,
+    SETTINGS
+}
+
 private fun getMissingRequiredSetting(context: Context): RequiredSetting? {
     val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
     val isWifiOn = wifiManager?.isWifiEnabled ?: true
@@ -180,12 +187,10 @@ private fun getMissingRequiredSetting(context: Context): RequiredSetting? {
         return RequiredSetting.BLUETOOTH
     }
 
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        val locationManager = context.applicationContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-        val isLocationOn = locationManager?.let { LocationManagerCompat.isLocationEnabled(it) } ?: true
-        if (!isLocationOn) {
-            return RequiredSetting.LOCATION
-        }
+    val locationManager = context.applicationContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+    val isLocationOn = locationManager?.let { LocationManagerCompat.isLocationEnabled(it) } ?: true
+    if (!isLocationOn) {
+        return RequiredSetting.LOCATION
     }
 
     return null
@@ -206,8 +211,13 @@ private fun createSettingIntent(context: Context, setting: RequiredSetting): Int
             }
         }
         RequiredSetting.BLUETOOTH -> {
+            val canRequestEnable = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.BLUETOOTH_CONNECT
+                ) == PackageManager.PERMISSION_GRANTED
             val enableIntent = Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)
-            if (enableIntent.resolveActivity(context.packageManager) != null) {
+            if (canRequestEnable && enableIntent.resolveActivity(context.packageManager) != null) {
                 enableIntent
             } else {
                 Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
@@ -248,13 +258,12 @@ private fun extractSharedUris(intent: Intent?): List<Uri> {
 
 internal fun getRequiredPermissions(): Array<String> {
     return when {
-        // Android 13 - 17 (API 33+): Wi-Fi Nearby + Bluetooth Nearby + Notifications for background transfer
+        // Android 13 - 17 (API 33+): Wi-Fi Nearby + Bluetooth Nearby
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(
             Manifest.permission.NEARBY_WIFI_DEVICES,
             Manifest.permission.BLUETOOTH_SCAN,
             Manifest.permission.BLUETOOTH_ADVERTISE,
-            Manifest.permission.BLUETOOTH_CONNECT,
-            Manifest.permission.POST_NOTIFICATIONS
+            Manifest.permission.BLUETOOTH_CONNECT
         )
         // Android 12 / 12L (API 31-32): Bluetooth Nearby + Location for Wi-Fi P2P
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> arrayOf(
@@ -278,13 +287,24 @@ internal fun getRequiredPermissions(): Array<String> {
     }
 }
 
+private fun getMissingCorePermissions(context: Context): Array<String> {
+    return getRequiredPermissions().filter { perm ->
+        ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED
+    }.toTypedArray()
+}
+
+private fun getPermissionsToRequest(context: Context): Array<String> {
+    val missing = getMissingCorePermissions(context).toMutableList()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) {
+        missing.add(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    return missing.toTypedArray()
+}
+
 private fun hasAllPermissions(context: Context): Boolean {
-    val requiredPerms = getRequiredPermissions().filter {
-        it != Manifest.permission.POST_NOTIFICATIONS
-    }
-    return requiredPerms.all {
-        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-    }
+    return getMissingCorePermissions(context).isEmpty()
 }
 
 @Composable
@@ -336,13 +356,13 @@ fun MainAppContent(
     var awaitingExternalModal by remember { mutableStateOf(false) }
     var isSharingApp by remember { mutableStateOf(false) }
     var missingSetting by remember { mutableStateOf<RequiredSetting?>(null) }
+    var permissionPromptMode by remember { mutableStateOf<PermissionPromptMode?>(null) }
     var dismissedSettingsOnScreen by remember { mutableStateOf<AppScreen?>(null) }
     var promptedPermissionsOnScreen by remember { mutableStateOf<AppScreen?>(null) }
     var hasPromptedAllFilesOnStart by remember { mutableStateOf(false) }
     var showStartupAllFilesDialog by remember { mutableStateOf(false) }
 
-    val isSharingOrReceiveScreen = currentScreen == AppScreen.FILE_PICKER ||
-        currentScreen == AppScreen.RADAR ||
+    val isSharingOrReceiveScreen = currentScreen == AppScreen.RADAR ||
         currentScreen == AppScreen.RECEIVE
 
     val proceedWithChecks: (() -> Unit) -> Unit = remember(context) {
@@ -359,20 +379,10 @@ fun MainAppContent(
         }
     }
 
-    // File picker launcher
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris ->
-        awaitingExternalModal = false
-        if (uris.isNotEmpty()) {
-            viewModel.onFilesPicked(context, uris)
-        }
-    }
-
     val recheckPendingSetting: () -> Unit = {
         val action = pendingAction
         val missing = getMissingRequiredSetting(context)
-        if (action != null) {
+        if (action != null && hasAllPermissions(context) && permissionPromptMode == null) {
             if (missing == null) {
                 missingSetting = null
                 pendingAction = null
@@ -380,7 +390,7 @@ fun MainAppContent(
             } else {
                 missingSetting = missing
             }
-        } else if (isSharingOrReceiveScreen) {
+        } else if (isSharingOrReceiveScreen && hasAllPermissions(context)) {
             if (missing == null) {
                 if (missingSetting != null) {
                     missingSetting = null
@@ -453,30 +463,138 @@ fun MainAppContent(
         recheckPendingSetting()
     }
 
-    // Permission launcher
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
+    fun launchRequiredSetting(setting: RequiredSetting) {
+        awaitingExternalModal = true
+        val primary = createSettingIntent(context, setting)
+        val launched = try {
+            settingsLauncher.launch(primary)
+            true
+        } catch (_: Exception) {
+            false
+        }
+        if (!launched) {
+            val fallbackAction = when (setting) {
+                RequiredSetting.WIFI -> Settings.ACTION_WIFI_SETTINGS
+                RequiredSetting.BLUETOOTH -> Settings.ACTION_BLUETOOTH_SETTINGS
+                RequiredSetting.LOCATION -> Settings.ACTION_LOCATION_SOURCE_SETTINGS
+            }
+            val fallbackLaunched = try {
+                settingsLauncher.launch(Intent(fallbackAction))
+                true
+            } catch (_: Exception) {
+                false
+            }
+            if (!fallbackLaunched) {
+                try {
+                    settingsLauncher.launch(Intent(Settings.ACTION_SETTINGS))
+                } catch (_: Exception) {
+                    awaitingExternalModal = false
+                }
+            }
+        }
+    }
+
+    val appPermissionSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
         awaitingExternalModal = false
-        val requiredGranted = grants
-            .filterKeys { it != Manifest.permission.POST_NOTIFICATIONS }
-            .values
-            .all { it }
         val action = pendingAction
-        if (requiredGranted && action != null) {
-            proceedWithChecks(action)
-        } else if (requiredGranted && isSharingOrReceiveScreen) {
-            recheckPendingSetting()
-            viewModel.restartDiscoveryIfNeeded()
+        if (hasAllPermissions(context)) {
+            permissionPromptMode = null
+            if (action != null) {
+                proceedWithChecks(action)
+            } else if (isSharingOrReceiveScreen) {
+                recheckPendingSetting()
+                viewModel.restartDiscoveryIfNeeded()
+            }
         } else {
             pendingAction = null
+            permissionPromptMode = null
             scope.launch {
                 snackbarHostState.showSnackbar("Permissions are required for file sharing")
             }
         }
     }
 
-    // Check necessary settings & permissions whenever a sharing or receive screen is open
+    fun launchAppPermissionSettings() {
+        awaitingExternalModal = true
+        val detailsIntent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null)
+        )
+        val launched = try {
+            appPermissionSettingsLauncher.launch(detailsIntent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+        if (!launched) {
+            try {
+                appPermissionSettingsLauncher.launch(Intent(Settings.ACTION_SETTINGS))
+            } catch (_: Exception) {
+                awaitingExternalModal = false
+            }
+        }
+    }
+
+    // Permission launcher
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        awaitingExternalModal = false
+        val requiredGranted = hasAllPermissions(context)
+        val action = pendingAction
+        if (requiredGranted) {
+            permissionPromptMode = null
+            if (action != null) {
+                proceedWithChecks(action)
+            } else if (isSharingOrReceiveScreen) {
+                recheckPendingSetting()
+                viewModel.restartDiscoveryIfNeeded()
+            }
+        } else {
+            val missingCore = getMissingCorePermissions(context)
+            val activity = context as? Activity
+            val canShowRationale = activity != null && missingCore.any {
+                ActivityCompat.shouldShowRequestPermissionRationale(activity, it)
+            }
+            permissionPromptMode = if (canShowRationale) {
+                PermissionPromptMode.RATIONALE
+            } else {
+                PermissionPromptMode.SETTINGS
+            }
+        }
+    }
+
+    val requestActionWithPermissionsAndSettings: (() -> Unit) -> Unit = { action ->
+        if (hasAllPermissions(context)) {
+            permissionPromptMode = null
+            proceedWithChecks(action)
+        } else {
+            pendingAction = action
+            val toRequest = getPermissionsToRequest(context)
+            if (toRequest.isNotEmpty()) {
+                awaitingExternalModal = true
+                permissionLauncher.launch(toRequest)
+            } else {
+                proceedWithChecks(action)
+            }
+        }
+    }
+
+    // File picker launcher (Browse button inside FilePickerScreen)
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        awaitingExternalModal = false
+        if (uris.isNotEmpty()) {
+            requestActionWithPermissionsAndSettings {
+                viewModel.onFilesPicked(context, uris)
+            }
+        }
+    }
+
+    // Check necessary settings & permissions whenever Radar or Receive screen is active
     LaunchedEffect(currentScreen) {
         dismissedSettingsOnScreen = null
         if (!isSharingOrReceiveScreen) {
@@ -490,8 +608,11 @@ fun MainAppContent(
         if (!hasAllPermissions(context)) {
             if (promptedPermissionsOnScreen != currentScreen) {
                 promptedPermissionsOnScreen = currentScreen
-                awaitingExternalModal = true
-                permissionLauncher.launch(getRequiredPermissions())
+                val toRequest = getPermissionsToRequest(context)
+                if (toRequest.isNotEmpty()) {
+                    awaitingExternalModal = true
+                    permissionLauncher.launch(toRequest)
+                }
             }
         } else {
             val missing = getMissingRequiredSetting(context)
@@ -501,23 +622,15 @@ fun MainAppContent(
         }
     }
 
-    // Watch live Wi-Fi, Bluetooth, and Location toggles while sharing or receive screen is open
-    DisposableEffect(isSharingOrReceiveScreen, currentScreen) {
-        if (!isSharingOrReceiveScreen) {
+    // Watch live Wi-Fi, Bluetooth, and Location toggles while sharing/receive screen or prompt is active
+    val shouldWatchSystemToggles = isSharingOrReceiveScreen || missingSetting != null || pendingAction != null
+    DisposableEffect(shouldWatchSystemToggles, currentScreen) {
+        if (!shouldWatchSystemToggles) {
             onDispose {}
         } else {
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(ctx: Context?, intent: Intent?) {
-                    val missing = getMissingRequiredSetting(context)
-                    if (missing != null) {
-                        if (dismissedSettingsOnScreen != currentScreen || missingSetting != null) {
-                            missingSetting = missing
-                        }
-                    } else if (missingSetting != null) {
-                        missingSetting = null
-                        dismissedSettingsOnScreen = null
-                        viewModel.restartDiscoveryIfNeeded()
-                    }
+                    recheckPendingSetting()
                 }
             }
             val filter = IntentFilter().apply {
@@ -531,16 +644,6 @@ fun MainAppContent(
                     context.unregisterReceiver(receiver)
                 } catch (_: Exception) {}
             }
-        }
-    }
-
-    val requestActionWithPermissionsAndSettings: (() -> Unit) -> Unit = { action ->
-        if (hasAllPermissions(context)) {
-            proceedWithChecks(action)
-        } else {
-            pendingAction = action
-            awaitingExternalModal = true
-            permissionLauncher.launch(getRequiredPermissions())
         }
     }
 
@@ -564,10 +667,12 @@ fun MainAppContent(
                 }
                 Lifecycle.Event.ON_RESUME -> {
                     awaitingExternalModal = false
-                    if (DeviceBrowser.hasAllFilesAccess(context) && !hasMediaPermission) {
+                    if (DeviceMediaScanner.hasAnyMediaReadPermission(context) && !hasMediaPermission) {
                         viewModel.refreshMediaPermissionAndLoad(forceRefresh = true)
                     }
-                    if (missingSetting != null || isSharingOrReceiveScreen) {
+                    if (missingSetting != null || isSharingOrReceiveScreen ||
+                        (pendingAction != null && hasAllPermissions(context) && permissionPromptMode == null)
+                    ) {
                         recheckPendingSetting()
                     }
                 }
@@ -577,6 +682,7 @@ fun MainAppContent(
                     if (!isConfigChange && !awaitingExternalModal) {
                         pendingAction = null
                         missingSetting = null
+                        permissionPromptMode = null
                         viewModel.onAppBackgrounded()
                     }
                 }
@@ -596,6 +702,74 @@ fun MainAppContent(
                 snackbarHostState.showSnackbar(err)
             }
         }
+    }
+
+    permissionPromptMode?.let { mode ->
+        val colors = MaterialTheme.colorScheme
+        AlertDialog(
+            onDismissRequest = {
+                permissionPromptMode = null
+                pendingAction = null
+            },
+            title = {
+                Text(
+                    text = if (mode == PermissionPromptMode.RATIONALE) {
+                        "PERMISSIONS REQUIRED"
+                    } else {
+                        "ENABLE APP PERMISSIONS"
+                    },
+                    color = colors.onSurface,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (mode == PermissionPromptMode.RATIONALE) {
+                        "Nearby Wi-Fi, Bluetooth, and Location permissions are required to find nearby devices and share or receive files."
+                    } else {
+                        "Required permissions were denied. Open App Settings to allow Nearby Devices and Location permissions."
+                    },
+                    color = colors.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        permissionPromptMode = null
+                        if (mode == PermissionPromptMode.RATIONALE) {
+                            val toRequest = getPermissionsToRequest(context)
+                            if (toRequest.isNotEmpty()) {
+                                awaitingExternalModal = true
+                                permissionLauncher.launch(toRequest)
+                            } else {
+                                pendingAction?.let { proceedWithChecks(it) }
+                            }
+                        } else {
+                            launchAppPermissionSettings()
+                        }
+                    },
+                    modifier = Modifier.testTag("permission_confirm_button")
+                ) {
+                    Text(
+                        text = if (mode == PermissionPromptMode.RATIONALE) "ALLOW" else "OPEN SETTINGS",
+                        color = colors.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        permissionPromptMode = null
+                        pendingAction = null
+                    },
+                    modifier = Modifier.testTag("permission_cancel_button")
+                ) {
+                    Text("CANCEL", color = colors.onSurfaceVariant)
+                }
+            },
+            containerColor = colors.surfaceVariant
+        )
     }
 
     missingSetting?.let { setting ->
@@ -624,7 +798,7 @@ fun MainAppContent(
                     text = when (setting) {
                         RequiredSetting.WIFI -> "Wi-Fi is required to discover nearby devices and share or receive files."
                         RequiredSetting.BLUETOOTH -> "Bluetooth is required to detect nearby sharing and receiving devices."
-                        RequiredSetting.LOCATION -> "Location is required by Android to scan for nearby Wi-Fi Direct devices."
+                        RequiredSetting.LOCATION -> "Location is required to scan and connect with nearby Wi-Fi Direct devices."
                     },
                     color = colors.onSurfaceVariant
                 )
@@ -632,8 +806,7 @@ fun MainAppContent(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        awaitingExternalModal = true
-                        settingsLauncher.launch(createSettingIntent(context, setting))
+                        launchRequiredSetting(setting)
                     },
                     modifier = Modifier.testTag("open_setting_button")
                 ) {
@@ -768,9 +941,7 @@ fun MainAppContent(
                             }
                         },
                         onSendClick = {
-                            requestActionWithPermissionsAndSettings {
-                                viewModel.openFilePicker()
-                            }
+                            viewModel.openFilePicker()
                         },
                         onReceiveClick = {
                             requestActionWithPermissionsAndSettings {
@@ -806,7 +977,9 @@ fun MainAppContent(
                             awaitingExternalModal = true
                         },
                         onConfirmSelection = { items ->
-                            viewModel.onFileItemsPicked(items)
+                            requestActionWithPermissionsAndSettings {
+                                viewModel.onFileItemsPicked(items)
+                            }
                         }
                     )
                 }
