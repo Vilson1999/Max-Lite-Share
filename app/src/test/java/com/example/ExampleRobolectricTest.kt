@@ -29,7 +29,7 @@ class ExampleRobolectricTest {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
     assertEquals("Max Share", appName)
-    assertEquals("com.big.share", context.packageName)
+    assertEquals("com.maxshare.vilson", context.packageName)
   }
 
   @Test

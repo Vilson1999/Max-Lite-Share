@@ -21,10 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -41,9 +37,12 @@ import com.example.lite.model.FileItem
 import com.example.lite.model.formatBytes
 import com.example.lite.ui.components.AppIcons
 import com.example.lite.ui.components.BackIconButton
+import com.example.lite.ui.components.LiteIcon
+import com.example.lite.ui.components.LiteSpinner
+import com.example.lite.ui.components.LiteText
 import com.example.lite.ui.components.PulseAnimation
 import com.example.lite.ui.components.UserAvatarCatalog
-import com.example.lite.ui.components.atmosphericGlow
+import com.example.lite.ui.theme.LiteTheme
 
 @Composable
 fun RadarScreen(
@@ -58,7 +57,7 @@ fun RadarScreen(
     onBackClick: () -> Unit,
     onDeviceClick: (WifiP2pDevice) -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
+    val colors = LiteTheme.colors
     val totalSizeBytes = remember(selectedFiles) {
         selectedFiles.sumOf { it.sizeBytes }
     }
@@ -71,7 +70,6 @@ fun RadarScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
-            .atmosphericGlow(colors.primary, colors.secondary)
             .testTag("radar_screen")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -91,9 +89,9 @@ fun RadarScreen(
                         .padding(horizontal = 56.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
+                    LiteText(
                         text = userName.ifBlank { "Max Lite User" },
-                        style = MaterialTheme.typography.titleLarge,
+                        style = LiteTheme.typography.titleLarge,
                         color = colors.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -108,9 +106,9 @@ fun RadarScreen(
                             .testTag("radar_files_summary_pill"),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
+                        LiteText(
                             text = "$fileCountLabel • $totalFormattedSize",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = LiteTheme.typography.labelSmall,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = colors.primary,
@@ -157,9 +155,9 @@ fun RadarScreen(
                             .background(if (isScanning) colors.primary else colors.outlineVariant)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
+                    LiteText(
                         text = if (isScanning) "SCANNING" else "IDLE",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = LiteTheme.typography.labelSmall,
                         color = colors.onSurface
                     )
                 }
@@ -172,9 +170,9 @@ fun RadarScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                LiteText(
                     text = "NEARBY USERS",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = LiteTheme.typography.labelMedium,
                     color = colors.onSurfaceVariant
                 )
                 Box(
@@ -183,9 +181,9 @@ fun RadarScreen(
                         .background(colors.primary.copy(alpha = 0.14f))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
-                    Text(
+                    LiteText(
                         text = "${peers.size} FOUND",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = LiteTheme.typography.labelSmall,
                         color = colors.primary
                     )
                 }
@@ -210,15 +208,15 @@ fun RadarScreen(
                                 .padding(vertical = 24.dp, horizontal = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(
+                            LiteText(
                                 text = if (isScanning) "Searching for nearby receivers..." else "No users found yet",
-                                style = MaterialTheme.typography.titleMedium,
+                                style = LiteTheme.typography.titleMedium,
                                 color = colors.onSurface
                             )
                             Spacer(modifier = Modifier.height(6.dp))
-                            Text(
+                            LiteText(
                                 text = "Ask the other person to tap Receive on Max Share or Max Lite.",
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = LiteTheme.typography.bodyMedium,
                                 color = colors.onSurfaceVariant
                             )
                         }
@@ -251,7 +249,7 @@ private fun DeviceItemCard(
     testTag: String,
     onConnectClick: () -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
+    val colors = LiteTheme.colors
 
     Row(
         modifier = Modifier
@@ -289,7 +287,7 @@ private fun DeviceItemCard(
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    Icon(
+                    LiteIcon(
                         imageVector = AppIcons.Person,
                         contentDescription = displayName,
                         tint = colors.primary,
@@ -301,17 +299,17 @@ private fun DeviceItemCard(
             Spacer(modifier = Modifier.width(14.dp))
 
             Column {
-                Text(
+                LiteText(
                     text = displayName,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = LiteTheme.typography.titleMedium,
                     color = colors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                Text(
+                LiteText(
                     text = "Tap to send files",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = LiteTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant
                 )
             }
@@ -330,22 +328,22 @@ private fun DeviceItemCard(
         ) {
             if (isConnecting) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(
+                    LiteSpinner(
                         color = colors.primary,
                         modifier = Modifier.size(14.dp),
                         strokeWidth = 2.dp
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
+                    LiteText(
                         text = "WAIT",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = LiteTheme.typography.labelSmall,
                         color = colors.primary
                     )
                 }
             } else {
-                Text(
+                LiteText(
                     text = "SEND",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = LiteTheme.typography.labelLarge,
                     fontSize = 12.sp,
                     color = colors.onPrimary
                 )

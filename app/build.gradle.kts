@@ -12,7 +12,7 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.big.share"
+    applicationId = "com.maxshare.vilson"
     minSdk = 28
     targetSdk = 36
     versionCode = appVersionCodeProp ?: 12
@@ -130,7 +130,6 @@ dependencies {
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.compose)
-  implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.kotlinx.coroutines.android)
 
   testImplementation(libs.androidx.compose.ui.test.junit4)

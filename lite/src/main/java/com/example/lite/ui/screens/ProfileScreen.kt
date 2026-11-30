@@ -29,14 +29,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -66,8 +58,13 @@ import com.example.lite.R
 import com.example.lite.model.AppThemeMode
 import com.example.lite.ui.components.AppIcons
 import com.example.lite.ui.components.AppTopBar
+import com.example.lite.ui.components.LiteButton
+import com.example.lite.ui.components.LiteIcon
+import com.example.lite.ui.components.LiteOutlinedButton
+import com.example.lite.ui.components.LiteText
+import com.example.lite.ui.components.LiteTextField
 import com.example.lite.ui.components.UserAvatarCatalog
-import com.example.lite.ui.components.atmosphericGlow
+import com.example.lite.ui.theme.LiteTheme
 
 @Composable
 fun ProfileScreen(
@@ -84,7 +81,7 @@ fun ProfileScreen(
     onSaveProfile: (name: String, avatarIndex: Int) -> Unit
 ) {
     val context = LocalContext.current
-    val colors = MaterialTheme.colorScheme
+    val colors = LiteTheme.colors
     var nameInput by remember(initialName) { mutableStateOf(initialName) }
     var selectedAvatarIndex by remember(initialAvatarIndex) { mutableIntStateOf(initialAvatarIndex) }
 
@@ -122,7 +119,6 @@ fun ProfileScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
-            .atmosphericGlow(colors.primary, colors.secondary)
             .testTag("profile_screen")
     ) {
         Column(
@@ -170,32 +166,16 @@ fun ProfileScreen(
                 Spacer(modifier = Modifier.height(18.dp))
 
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
+                    LiteText(
                         text = "YOUR NAME",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = LiteTheme.typography.labelMedium,
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
                     )
-                    OutlinedTextField(
+                    LiteTextField(
                         value = nameInput,
                         onValueChange = { nameInput = it },
-                        singleLine = true,
-                        placeholder = {
-                            Text(
-                                text = "Enter your name",
-                                color = colors.outlineVariant
-                            )
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = colors.onSurface,
-                            unfocusedTextColor = colors.onSurface,
-                            focusedContainerColor = colors.surfaceVariant,
-                            unfocusedContainerColor = colors.surfaceVariant,
-                            focusedBorderColor = colors.primary,
-                            unfocusedBorderColor = colors.outline,
-                            cursorColor = colors.primary
-                        ),
+                        placeholder = "Enter your name",
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("profile_name_input")
@@ -211,14 +191,14 @@ fun ProfileScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                    LiteText(
                         text = "SELECT PHOTO",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = LiteTheme.typography.labelMedium,
                         color = colors.onSurfaceVariant
                     )
-                    Text(
+                    LiteText(
                         text = selectedAvatar.label,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = LiteTheme.typography.labelSmall,
                         color = colors.primary
                     )
                 }
@@ -269,7 +249,7 @@ fun ProfileScreen(
                                                 .border(1.5.dp, colors.background, CircleShape),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(
+                                            LiteIcon(
                                                 imageVector = AppIcons.Check,
                                                 contentDescription = "Selected",
                                                 tint = colors.onPrimary,
@@ -289,9 +269,9 @@ fun ProfileScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
+                    LiteText(
                         text = "SETTINGS",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = LiteTheme.typography.labelMedium,
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp)
                     )
@@ -346,7 +326,7 @@ fun ProfileScreen(
                                         modifier = Modifier.padding(horizontal = 6.dp)
                                     ) {
                                         if (isSelected) {
-                                            Icon(
+                                            LiteIcon(
                                                 imageVector = AppIcons.Check,
                                                 contentDescription = null,
                                                 tint = colors.onPrimaryContainer,
@@ -354,9 +334,9 @@ fun ProfileScreen(
                                             )
                                             Spacer(modifier = Modifier.width(5.dp))
                                         }
-                                        Text(
+                                        LiteText(
                                             text = mode.label,
-                                            style = MaterialTheme.typography.labelLarge,
+                                            style = LiteTheme.typography.labelLarge,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                             color = if (isSelected) {
                                                 colors.onPrimaryContainer
@@ -380,14 +360,14 @@ fun ProfileScreen(
                             onToggle = { storageFolderExpanded = !storageFolderExpanded }
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(
+                                LiteText(
                                     text = "Received files save to",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = LiteTheme.typography.labelSmall,
                                     color = colors.onSurfaceVariant
                                 )
-                                Text(
+                                LiteText(
                                     text = receiveLocationLabel,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = LiteTheme.typography.bodyMedium,
                                     color = colors.onSurface,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 2,
@@ -399,43 +379,37 @@ fun ProfileScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Button(
+                                    LiteButton(
                                         onClick = {
                                             onExternalModalLaunch()
                                             storageTreeLauncher.launch(null)
                                         },
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = colors.primaryContainer,
-                                            contentColor = colors.onPrimaryContainer
-                                        ),
+                                        containerColor = colors.primaryContainer,
+                                        contentColor = colors.onPrimaryContainer,
+                                        cornerRadius = 12.dp,
                                         modifier = Modifier
                                             .weight(1f)
-                                            .heightIn(min = 48.dp)
                                             .testTag("choose_storage_location_button")
                                     ) {
-                                        Text(
+                                        LiteText(
                                             text = if (hasCustomReceiveLocation) "Change Folder" else "Choose Folder",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold
+                                            style = LiteTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.onPrimaryContainer
                                         )
                                     }
 
                                     if (hasCustomReceiveLocation) {
-                                        OutlinedButton(
+                                        LiteOutlinedButton(
                                             onClick = { onReceiveLocationSelected(null) },
-                                            shape = RoundedCornerShape(12.dp),
-                                            colors = ButtonDefaults.outlinedButtonColors(
-                                                contentColor = colors.onSurfaceVariant
-                                            ),
-                                            modifier = Modifier
-                                                .heightIn(min = 48.dp)
-                                                .testTag("reset_storage_location_button")
+                                            cornerRadius = 12.dp,
+                                            modifier = Modifier.testTag("reset_storage_location_button")
                                         ) {
-                                            Text(
+                                            LiteText(
                                                 text = "Default",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.SemiBold
+                                                style = LiteTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = colors.onSurfaceVariant
                                             )
                                         }
                                     }
@@ -447,29 +421,25 @@ fun ProfileScreen(
 
                 Spacer(modifier = Modifier.height(22.dp))
 
-                Button(
+                LiteButton(
                     onClick = {
                         val finalName = nameInput.trim().ifEmpty { initialName }
                         onSaveProfile(finalName, selectedAvatarIndex)
                     },
                     enabled = nameInput.trim().isNotEmpty(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary,
-                        disabledContainerColor = colors.surfaceVariant,
-                        disabledContentColor = colors.outlineVariant
-                    ),
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
                         .testTag("profile_save_button")
                 ) {
-                    Text(
+                    LiteText(
                         text = if (isFirstLaunch) "CONTINUE" else "SAVE PROFILE",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = LiteTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
+                        letterSpacing = 1.sp,
+                        color = if (nameInput.trim().isNotEmpty()) colors.onPrimary else colors.outlineVariant
                     )
                 }
 
@@ -498,25 +468,25 @@ fun ProfileScreen(
                         )
 
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                            LiteText(
                                 text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = LiteTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("me_app_name")
                             )
-                            Text(
+                            LiteText(
                                 text = appVersionLabel,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = LiteTheme.typography.labelSmall,
                                 color = colors.primary,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.testTag("me_app_version")
                             )
-                            Text(
+                            LiteText(
                                 text = stringResource(R.string.developer_credit),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = LiteTheme.typography.labelSmall,
                                 color = colors.onSurfaceVariant,
                                 modifier = Modifier.testTag("developer_name_text")
                             )
@@ -540,7 +510,7 @@ private fun SettingFolderCard(
     onToggle: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
+    val colors = LiteTheme.colors
     val shape = RoundedCornerShape(14.dp)
     Column(
         modifier = Modifier
@@ -566,7 +536,7 @@ private fun SettingFolderCard(
                     .border(1.dp, colors.primary.copy(alpha = 0.3f), RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                LiteIcon(
                     imageVector = icon,
                     contentDescription = title,
                     tint = colors.primary,
@@ -577,22 +547,22 @@ private fun SettingFolderCard(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                LiteText(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = LiteTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = colors.onSurface
                 )
-                Text(
+                LiteText(
                     text = summary,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = LiteTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Icon(
+            LiteIcon(
                 imageVector = AppIcons.ChevronRight,
                 contentDescription = if (expanded) "Collapse $title" else "Expand $title",
                 tint = colors.onSurfaceVariant,

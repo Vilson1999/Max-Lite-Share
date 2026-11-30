@@ -7,7 +7,8 @@
 <p align="center">
   <strong>Developer:</strong> Vilson Sonkar<br />
   <strong>Latest release:</strong> <a href="https://github.com/Vilson1999/Big-Share/releases/latest">v1.0.9</a><br />
-  <strong>Package:</strong> com.big.share<br />
+  <strong>Package (Max Share):</strong> com.maxshare.vilson<br />
+  <strong>Package (Max Lite):</strong> com.maxlite.vilson<br />
   <strong>Language:</strong> Kotlin
 </p>
 
@@ -88,7 +89,8 @@ app/src/main/java/com/example/
 
 The Android app's Gradle configuration currently specifies:
 
-- Application ID: `com.big.share`
+- Max Share Application ID: `com.maxshare.vilson`
+- Max Lite Application ID: `com.maxlite.vilson`
 - Version name: `1.0`
 - Version code: `1`
 - Minimum SDK: `28`

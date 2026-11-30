@@ -25,19 +25,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,10 +42,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.location.LocationManagerCompat
@@ -63,13 +60,17 @@ import com.example.lite.model.AppScreen
 import com.example.lite.model.AppThemeMode
 import com.example.lite.transfer.AppApkSharer
 import com.example.lite.ui.components.KeepScreenOnEffect
+import com.example.lite.ui.components.LiteDialog
+import com.example.lite.ui.components.LiteText
 import com.example.lite.ui.screens.HomeScreen
 import com.example.lite.ui.screens.ProfileScreen
 import com.example.lite.ui.screens.RadarScreen
 import com.example.lite.ui.screens.ReceiveScreen
 import com.example.lite.ui.screens.TransferScreen
 import com.example.lite.ui.theme.ClassicLiteTheme
+import com.example.lite.ui.theme.LiteTheme
 import com.example.lite.viewmodel.MainViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -227,7 +228,6 @@ private fun extractSharedUris(intent: Intent?): List<Uri> {
 
 private fun getRequiredPermissions(): Array<String> {
     return when {
-        // Android 13+: Wi-Fi Nearby + Bluetooth Nearby only (no notification permission needed in Max Lite)
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(
             Manifest.permission.NEARBY_WIFI_DEVICES,
             Manifest.permission.BLUETOOTH_SCAN,
@@ -270,7 +270,14 @@ fun MainAppContent(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
+    var bannerMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(bannerMessage) {
+        if (bannerMessage != null) {
+            delay(3000L)
+            bannerMessage = null
+        }
+    }
 
     val peers by viewModel.peers.collectAsStateWithLifecycle()
     val peerUserNames by viewModel.peerUserNames.collectAsStateWithLifecycle()
@@ -316,7 +323,6 @@ fun MainAppContent(
         }
     }
 
-    // System file browser launcher (used directly for SEND without a custom file picker)
     val systemFileBrowserLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
@@ -369,13 +375,10 @@ fun MainAppContent(
             viewModel.restartDiscoveryIfNeeded()
         } else {
             pendingAction = null
-            scope.launch {
-                snackbarHostState.showSnackbar("Permissions are required for file sharing")
-            }
+            bannerMessage = "Permissions are required for file sharing"
         }
     }
 
-    // Check necessary settings & permissions whenever sharing or receive screen opens
     LaunchedEffect(currentScreen) {
         dismissedSettingsOnScreen = null
         if (!isSharingOrReceiveScreen) {
@@ -400,7 +403,6 @@ fun MainAppContent(
         }
     }
 
-    // Watch live Wi-Fi, Bluetooth, and Location toggles while sharing or receive screen is open
     DisposableEffect(isSharingOrReceiveScreen, currentScreen) {
         if (!isSharingOrReceiveScreen) {
             onDispose {}
@@ -486,197 +488,176 @@ fun MainAppContent(
     LaunchedEffect(transferError) {
         transferError?.let { err ->
             if (err.isNotBlank() && !err.contains("closed", ignoreCase = true)) {
-                snackbarHostState.showSnackbar(err)
+                bannerMessage = err
             }
         }
     }
 
     missingSetting?.let { setting ->
-        val colors = MaterialTheme.colorScheme
-        AlertDialog(
-            onDismissRequest = {
+        LiteDialog(
+            title = when (setting) {
+                RequiredSetting.WIFI -> "TURN ON WI-FI"
+                RequiredSetting.BLUETOOTH -> "TURN ON BLUETOOTH"
+                RequiredSetting.LOCATION -> "TURN ON LOCATION"
+            },
+            message = when (setting) {
+                RequiredSetting.WIFI -> "Wi-Fi is required to discover nearby devices and share or receive files."
+                RequiredSetting.BLUETOOTH -> "Bluetooth is required to detect nearby sharing and receiving devices."
+                RequiredSetting.LOCATION -> "Location is required by Android to scan for nearby Wi-Fi Direct devices."
+            },
+            confirmText = "OPEN SETTINGS",
+            dismissText = "CANCEL",
+            onConfirm = {
+                awaitingExternalModal = true
+                settingsLauncher.launch(createSettingIntent(context, setting))
+            },
+            onDismiss = {
                 missingSetting = null
                 pendingAction = null
                 if (isSharingOrReceiveScreen) {
                     dismissedSettingsOnScreen = currentScreen
                 }
-            },
-            title = {
-                Text(
-                    text = when (setting) {
-                        RequiredSetting.WIFI -> "TURN ON WI-FI"
-                        RequiredSetting.BLUETOOTH -> "TURN ON BLUETOOTH"
-                        RequiredSetting.LOCATION -> "TURN ON LOCATION"
-                    },
-                    color = colors.onSurface,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    text = when (setting) {
-                        RequiredSetting.WIFI -> "Wi-Fi is required to discover nearby devices and share or receive files."
-                        RequiredSetting.BLUETOOTH -> "Bluetooth is required to detect nearby sharing and receiving devices."
-                        RequiredSetting.LOCATION -> "Location is required by Android to scan for nearby Wi-Fi Direct devices."
-                    },
-                    color = colors.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        awaitingExternalModal = true
-                        settingsLauncher.launch(createSettingIntent(context, setting))
-                    },
-                    modifier = Modifier.testTag("open_setting_button")
-                ) {
-                    Text("OPEN SETTINGS", color = colors.primary, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        missingSetting = null
-                        pendingAction = null
-                        if (isSharingOrReceiveScreen) {
-                            dismissedSettingsOnScreen = currentScreen
-                        }
-                    },
-                    modifier = Modifier.testTag("cancel_setting_button")
-                ) {
-                    Text("CANCEL", color = colors.onSurfaceVariant)
-                }
-            },
-            containerColor = colors.surfaceVariant
+            }
         )
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .background(MaterialTheme.colorScheme.background)
-        ) {
-            when (currentScreen) {
-                AppScreen.PROFILE -> {
-                    if (isProfileCompleted) {
-                        BackHandler {
-                            viewModel.resetToHome()
-                        }
-                    }
-                    ProfileScreen(
-                        initialName = userName,
-                        initialAvatarIndex = userAvatarIndex,
-                        isFirstLaunch = !isProfileCompleted,
-                        themeMode = themeMode,
-                        receiveLocationLabel = receiveLocationLabel,
-                        hasCustomReceiveLocation = !receiveLocationUri.isNullOrBlank(),
-                        onThemeModeSelect = { mode -> viewModel.updateThemeMode(mode) },
-                        onReceiveLocationSelected = { treeUri ->
-                            viewModel.updateReceiveLocation(context, treeUri)
-                        },
-                        onExternalModalLaunch = { awaitingExternalModal = true },
-                        onBackClick = if (isProfileCompleted) {
-                            { viewModel.resetToHome() }
-                        } else null,
-                        onSaveProfile = { name, avatarIndex ->
-                            viewModel.saveUserProfile(name, avatarIndex)
-                        }
-                    )
-                }
+    val colors = LiteTheme.colors
 
-                AppScreen.HOME -> {
-                    HomeScreen(
-                        userName = userName,
-                        userAvatarIndex = userAvatarIndex,
-                        isSharingApp = isSharingApp,
-                        onProfileClick = { viewModel.openProfile() },
-                        onShareAppClick = {
-                            if (!isSharingApp) {
-                                isSharingApp = true
-                                awaitingExternalModal = true
-                                scope.launch {
-                                    val result = AppApkSharer.shareAppApk(context)
-                                    isSharingApp = false
-                                    if (result.isFailure) {
-                                        awaitingExternalModal = false
-                                        snackbarHostState.showSnackbar(
-                                            result.exceptionOrNull()?.localizedMessage
-                                                ?: "Unable to share app APK"
-                                        )
-                                    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+    ) {
+        when (currentScreen) {
+            AppScreen.PROFILE -> {
+                if (isProfileCompleted) {
+                    BackHandler {
+                        viewModel.resetToHome()
+                    }
+                }
+                ProfileScreen(
+                    initialName = userName,
+                    initialAvatarIndex = userAvatarIndex,
+                    isFirstLaunch = !isProfileCompleted,
+                    themeMode = themeMode,
+                    receiveLocationLabel = receiveLocationLabel,
+                    hasCustomReceiveLocation = !receiveLocationUri.isNullOrBlank(),
+                    onThemeModeSelect = { mode -> viewModel.updateThemeMode(mode) },
+                    onReceiveLocationSelected = { treeUri ->
+                        viewModel.updateReceiveLocation(context, treeUri)
+                    },
+                    onExternalModalLaunch = { awaitingExternalModal = true },
+                    onBackClick = if (isProfileCompleted) {
+                        { viewModel.resetToHome() }
+                    } else null,
+                    onSaveProfile = { name, avatarIndex ->
+                        viewModel.saveUserProfile(name, avatarIndex)
+                    }
+                )
+            }
+
+            AppScreen.HOME -> {
+                HomeScreen(
+                    userName = userName,
+                    userAvatarIndex = userAvatarIndex,
+                    isSharingApp = isSharingApp,
+                    onProfileClick = { viewModel.openProfile() },
+                    onShareAppClick = {
+                        if (!isSharingApp) {
+                            isSharingApp = true
+                            awaitingExternalModal = true
+                            scope.launch {
+                                val result = AppApkSharer.shareAppApk(context)
+                                isSharingApp = false
+                                if (result.isFailure) {
+                                    awaitingExternalModal = false
+                                    bannerMessage = result.exceptionOrNull()?.localizedMessage
+                                        ?: "Unable to share app APK"
                                 }
                             }
-                        },
-                        onSendClick = {
-                            requestActionWithPermissionsAndSettings {
-                                awaitingExternalModal = true
-                                systemFileBrowserLauncher.launch(arrayOf("*/*"))
-                            }
-                        },
-                        onReceiveClick = {
-                            requestActionWithPermissionsAndSettings {
-                                viewModel.onReceiveClicked()
-                            }
                         }
-                    )
-                }
-
-                AppScreen.RADAR -> {
-                    BackHandler {
-                        viewModel.resetToHome()
-                    }
-                    RadarScreen(
-                        peers = peers,
-                        peerUserNames = peerUserNames,
-                        peerAvatars = peerAvatars,
-                        selectedFiles = selectedFiles,
-                        isScanning = isScanning,
-                        userName = userName,
-                        userAvatarIndex = userAvatarIndex,
-                        connectingDeviceAddress = connectingDeviceAddress,
-                        onBackClick = { viewModel.resetToHome() },
-                        onDeviceClick = { device -> viewModel.connectAndSend(device) }
-                    )
-                }
-
-                AppScreen.RECEIVE -> {
-                    BackHandler {
-                        viewModel.resetToHome()
-                    }
-                    ReceiveScreen(
-                        userName = userName,
-                        userAvatarIndex = userAvatarIndex,
-                        receiveLocationLabel = receiveLocationLabel,
-                        onBackClick = { viewModel.resetToHome() }
-                    )
-                }
-
-                AppScreen.TRANSFER -> {
-                    BackHandler {
-                        if (isTransferComplete || !isTransferActive) {
-                            viewModel.resetToHome()
-                        } else {
-                            viewModel.cancelAllTransfers()
+                    },
+                    onSendClick = {
+                        requestActionWithPermissionsAndSettings {
+                            awaitingExternalModal = true
+                            systemFileBrowserLauncher.launch(arrayOf("*/*"))
+                        }
+                    },
+                    onReceiveClick = {
+                        requestActionWithPermissionsAndSettings {
+                            viewModel.onReceiveClicked()
                         }
                     }
-                    TransferScreen(
-                        files = transferFiles,
-                        stats = transferStats,
-                        direction = transferDirection,
-                        isActive = isTransferActive,
-                        isComplete = isTransferComplete,
-                        onCancelFile = { fileId -> viewModel.cancelTransferringFile(fileId) },
-                        onCancelAll = { viewModel.resetToHome() },
-                        onDone = { viewModel.resetToHome() }
-                    )
+                )
+            }
+
+            AppScreen.RADAR -> {
+                BackHandler {
+                    viewModel.resetToHome()
                 }
+                RadarScreen(
+                    peers = peers,
+                    peerUserNames = peerUserNames,
+                    peerAvatars = peerAvatars,
+                    selectedFiles = selectedFiles,
+                    isScanning = isScanning,
+                    userName = userName,
+                    userAvatarIndex = userAvatarIndex,
+                    connectingDeviceAddress = connectingDeviceAddress,
+                    onBackClick = { viewModel.resetToHome() },
+                    onDeviceClick = { device -> viewModel.connectAndSend(device) }
+                )
+            }
+
+            AppScreen.RECEIVE -> {
+                BackHandler {
+                    viewModel.resetToHome()
+                }
+                ReceiveScreen(
+                    userName = userName,
+                    userAvatarIndex = userAvatarIndex,
+                    receiveLocationLabel = receiveLocationLabel,
+                    onBackClick = { viewModel.resetToHome() }
+                )
+            }
+
+            AppScreen.TRANSFER -> {
+                BackHandler {
+                    if (isTransferComplete || !isTransferActive) {
+                        viewModel.resetToHome()
+                    } else {
+                        viewModel.cancelAllTransfers()
+                    }
+                }
+                TransferScreen(
+                    files = transferFiles,
+                    stats = transferStats,
+                    direction = transferDirection,
+                    isActive = isTransferActive,
+                    isComplete = isTransferComplete,
+                    onCancelFile = { fileId -> viewModel.cancelTransferringFile(fileId) },
+                    onCancelAll = { viewModel.resetToHome() },
+                    onDone = { viewModel.resetToHome() }
+                )
+            }
+        }
+
+        bannerMessage?.let { msg ->
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.surfaceVariant)
+                    .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                LiteText(
+                    text = msg,
+                    style = LiteTheme.typography.bodyMedium,
+                    color = colors.onSurface
+                )
             }
         }
     }

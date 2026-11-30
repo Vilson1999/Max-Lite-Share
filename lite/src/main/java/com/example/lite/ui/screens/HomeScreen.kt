@@ -4,7 +4,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,17 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -46,11 +38,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.lite.R
 import com.example.lite.ui.components.AppIcons
+import com.example.lite.ui.components.LiteIcon
+import com.example.lite.ui.components.LiteSpinner
+import com.example.lite.ui.components.LiteText
 import com.example.lite.ui.components.UserAvatarCatalog
-import com.example.lite.ui.components.atmosphericGlow
 import com.example.lite.ui.theme.DeepCyan
 import com.example.lite.ui.theme.DeepViolet
 import com.example.lite.ui.theme.ElectricBlue
+import com.example.lite.ui.theme.LiteTheme
 
 @Composable
 fun HomeScreen(
@@ -62,14 +57,13 @@ fun HomeScreen(
     onSendClick: () -> Unit,
     onReceiveClick: () -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
+    val colors = LiteTheme.colors
     val avatarRes = UserAvatarCatalog.getDrawableRes(userAvatarIndex)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
-            .atmosphericGlow(colors.primary, colors.secondary)
     ) {
         Column(
             modifier = Modifier
@@ -105,9 +99,9 @@ fun HomeScreen(
                                 .border(1.5.dp, colors.primary, CircleShape)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text(
+                        LiteText(
                             text = userName,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = LiteTheme.typography.titleMedium,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = colors.onSurface,
@@ -134,22 +128,22 @@ fun HomeScreen(
                 ) {
                     val shareTint = colors.primary
                     if (isSharingApp) {
-                        CircularProgressIndicator(
+                        LiteSpinner(
                             color = shareTint,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(16.dp)
                         )
                     } else {
-                        Icon(
+                        LiteIcon(
                             imageVector = AppIcons.Share,
                             contentDescription = "Share App APK",
                             tint = shareTint,
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    Text(
+                    LiteText(
                         text = "Share App",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = LiteTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = shareTint,
                         maxLines = 1
@@ -169,13 +163,13 @@ fun HomeScreen(
                         .widthIn(max = 520.dp)
                         .padding(vertical = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(34.dp, Alignment.CenterVertically)
+                    verticalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterVertically)
                 ) {
                     ClassicCircleActionButton(
                         label = "SEND",
                         icon = AppIcons.Send,
                         gradientColors = listOf(Color(0xFF00B4D8), ElectricBlue, DeepCyan),
-                        glowColor = colors.primary,
+                        ringColor = colors.primary,
                         testTag = "send_button",
                         onClick = onSendClick
                     )
@@ -184,16 +178,16 @@ fun HomeScreen(
                         label = "RECEIVE",
                         icon = AppIcons.FileDownload,
                         gradientColors = listOf(colors.secondary, DeepViolet),
-                        glowColor = colors.secondary,
+                        ringColor = colors.secondary,
                         testTag = "receive_button",
                         onClick = onReceiveClick
                     )
                 }
             }
 
-            Text(
+            LiteText(
                 text = stringResource(R.string.developer_name),
-                style = MaterialTheme.typography.labelMedium,
+                style = LiteTheme.typography.labelMedium,
                 color = colors.onSurfaceVariant,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
@@ -209,37 +203,25 @@ private fun ClassicCircleActionButton(
     label: String,
     icon: ImageVector,
     gradientColors: List<Color>,
-    glowColor: Color,
+    ringColor: Color,
     testTag: String,
     onClick: () -> Unit
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-
     Box(
         modifier = Modifier
-            .size(204.dp)
+            .size(196.dp)
             .clip(CircleShape)
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(glowColor.copy(alpha = 0.22f), Color.Transparent)
-                )
-            )
+            .background(ringColor.copy(alpha = 0.08f))
             .border(
                 width = 1.dp,
-                color = glowColor.copy(alpha = 0.28f),
+                color = ringColor.copy(alpha = 0.32f),
                 shape = CircleShape
             ),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
-                .size(176.dp)
-                .shadow(
-                    elevation = 16.dp,
-                    shape = CircleShape,
-                    ambientColor = glowColor.copy(alpha = 0.40f),
-                    spotColor = glowColor.copy(alpha = 0.50f)
-                )
+                .size(172.dp)
                 .clip(CircleShape)
                 .background(Brush.linearGradient(colors = gradientColors))
                 .border(
@@ -247,11 +229,7 @@ private fun ClassicCircleActionButton(
                     color = Color.White.copy(alpha = 0.35f),
                     shape = CircleShape
                 )
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = ripple(color = Color.White, bounded = true),
-                    onClick = onClick
-                )
+                .clickable(onClick = onClick)
                 .testTag(testTag),
             contentAlignment = Alignment.Center
         ) {
@@ -259,16 +237,16 @@ private fun ClassicCircleActionButton(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Icon(
+                LiteIcon(
                     imageVector = icon,
                     contentDescription = label,
                     tint = Color.White,
-                    modifier = Modifier.size(60.dp)
+                    modifier = Modifier.size(58.dp)
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                Text(
+                LiteText(
                     text = label,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = LiteTheme.typography.titleLarge,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 2.sp,
                     color = Color.White

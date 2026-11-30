@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,9 +25,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.lite.ui.components.AppIcons
 import com.example.lite.ui.components.AppTopBar
+import com.example.lite.ui.components.LiteIcon
+import com.example.lite.ui.components.LiteText
 import com.example.lite.ui.components.PulseAnimation
 import com.example.lite.ui.components.UserAvatarCatalog
-import com.example.lite.ui.components.atmosphericGlow
+import com.example.lite.ui.theme.LiteTheme
 
 @Composable
 fun ReceiveScreen(
@@ -39,13 +38,12 @@ fun ReceiveScreen(
     receiveLocationLabel: String = "Downloads/Max Lite",
     onBackClick: () -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
+    val colors = LiteTheme.colors
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
-            .atmosphericGlow(colors.secondary, colors.primary)
             .testTag("receive_screen")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -81,7 +79,7 @@ fun ReceiveScreen(
                                 .border(1.dp, colors.secondary.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
+                            LiteIcon(
                                 imageVector = AppIcons.FileDownload,
                                 contentDescription = null,
                                 tint = colors.secondary,
@@ -92,15 +90,15 @@ fun ReceiveScreen(
                         Spacer(modifier = Modifier.width(14.dp))
 
                         Column {
-                            Text(
+                            LiteText(
                                 text = "VISIBLE AS",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = LiteTheme.typography.labelSmall,
                                 color = colors.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(2.dp))
-                            Text(
+                            LiteText(
                                 text = userName.ifBlank { "Max Lite User" },
-                                style = MaterialTheme.typography.titleMedium,
+                                style = LiteTheme.typography.titleMedium,
                                 color = colors.onSurface,
                                 fontWeight = FontWeight.Bold
                             )
@@ -113,9 +111,9 @@ fun ReceiveScreen(
                             .background(colors.tertiary.copy(alpha = 0.16f))
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
-                        Text(
+                        LiteText(
                             text = "ACTIVE",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = LiteTheme.typography.labelSmall,
                             color = colors.tertiary
                         )
                     }
@@ -156,17 +154,17 @@ fun ReceiveScreen(
                                 .background(colors.secondary)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
+                        LiteText(
                             text = "READY TO RECEIVE",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = LiteTheme.typography.labelLarge,
                             color = colors.secondary,
                             letterSpacing = 1.sp
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(
+                    LiteText(
                         text = "Incoming files save to $receiveLocationLabel",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = LiteTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                         fontSize = 12.sp
                     )

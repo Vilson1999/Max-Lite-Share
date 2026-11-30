@@ -54,3 +54,9 @@
     public static boolean isDebugInspectorInfoEnabled() return false;
 }
 
+-assumenosideeffects class kotlinx.coroutines.DebugKt {
+    public static boolean getASSERTIONS_ENABLED() return false;
+    public static boolean getDEBUG() return false;
+    public static boolean getRECOVER_STACK_TRACES() return false;
+}
+
