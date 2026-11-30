@@ -10,6 +10,8 @@ data class UserAvatarOption(
 )
 
 object UserAvatarCatalog {
+    const val DEFAULT_AVATAR_INDEX = 4
+
     val avatars: List<UserAvatarOption> = listOf(
         UserAvatarOption(0, R.drawable.img_avatar_01_1795273338577, "Cyber Fox"),
         UserAvatarOption(1, R.drawable.img_avatar_02_1795273340504, "Astro Visor"),
@@ -24,6 +26,6 @@ object UserAvatarCatalog {
     )
 
     fun getDrawableRes(index: Int): Int {
-        return avatars.getOrElse(index) { avatars.first() }.drawableRes
+        return avatars.getOrElse(index) { avatars[DEFAULT_AVATAR_INDEX] }.drawableRes
     }
 }

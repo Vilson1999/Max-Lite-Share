@@ -104,6 +104,8 @@ android {
         "META-INF/DEPENDENCIES",
         "META-INF/INDEX.LIST",
         "META-INF/*.txt",
+        "META-INF/com.android.tools/**",
+        "**/*.proto",
         "kotlin/**"
       )
     }

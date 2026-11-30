@@ -60,3 +60,25 @@
     public static boolean getRECOVER_STACK_TRACES() return false;
 }
 
+# Strip Compose/AndroidX tracing overhead and tracing string allocations in minified APKs.
+-assumenosideeffects class android.os.Trace {
+    public static boolean isEnabled() return false;
+    public static void beginSection(java.lang.String);
+    public static void endSection();
+    public static void beginAsyncSection(java.lang.String, int);
+    public static void endAsyncSection(java.lang.String, int);
+}
+
+-assumenosideeffects class androidx.core.os.TraceCompat {
+    public static boolean isEnabled() return false;
+    public static void beginSection(java.lang.String);
+    public static void endSection();
+}
+
+-assumenosideeffects class androidx.tracing.Trace {
+    public static boolean isEnabled() return false;
+    public static void beginSection(java.lang.String);
+    public static void endSection();
+    public static void beginAsyncSection(java.lang.String, int);
+    public static void endAsyncSection(java.lang.String, int);
+}

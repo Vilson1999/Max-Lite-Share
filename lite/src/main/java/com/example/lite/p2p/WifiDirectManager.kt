@@ -5,7 +5,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.MacAddress
 import android.net.NetworkInfo
+import android.net.wifi.WifiManager
 import android.net.wifi.WpsInfo
 import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pDevice
@@ -331,10 +333,44 @@ class WifiDirectManager(private val context: Context) {
         }
     }
 
+    fun is5GhzSupported(): Boolean {
+        val wifiManager =
+            context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        return wifiManager?.is5GHzBandSupported == true
+    }
+
+    private fun buildPeerConnectConfig(
+        address: String,
+        groupOwnerIntent: Int,
+        preferredBand: Int
+    ): WifiP2pConfig {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            preferredBand != WifiP2pConfig.GROUP_OWNER_BAND_AUTO
+        ) {
+            try {
+                val config = WifiP2pConfig.Builder()
+                    .setDeviceAddress(MacAddress.fromString(address))
+                    .setGroupOperatingBand(preferredBand)
+                    .build()
+                config.wps.setup = WpsInfo.PBC
+                config.groupOwnerIntent = groupOwnerIntent
+                return config
+            } catch (_: Throwable) {
+                // Fallback to standard WifiP2pConfig if OEM/API 29 rejects address-only Builder
+            }
+        }
+        return WifiP2pConfig().apply {
+            deviceAddress = address
+            wps.setup = WpsInfo.PBC
+            this.groupOwnerIntent = groupOwnerIntent
+        }
+    }
+
     @SuppressLint("MissingPermission")
     fun connectToDevice(
         device: WifiP2pDevice,
         groupOwnerIntent: Int = 0,
+        preferredBand: Int = WifiP2pConfig.GROUP_OWNER_BAND_AUTO,
         onSuccess: (() -> Unit)? = null,
         onFailure: ((Int) -> Unit)? = null
     ) {
@@ -342,11 +378,11 @@ class WifiDirectManager(private val context: Context) {
             onFailure?.invoke(WifiP2pManager.ERROR)
             return
         }
-        val config = WifiP2pConfig().apply {
-            deviceAddress = device.deviceAddress
-            wps.setup = WpsInfo.PBC
-            this.groupOwnerIntent = groupOwnerIntent
-        }
+        val config = buildPeerConnectConfig(
+            address = device.deviceAddress,
+            groupOwnerIntent = groupOwnerIntent,
+            preferredBand = preferredBand
+        )
 
         manager?.connect(ch, config, object : WifiP2pManager.ActionListener {
             override fun onSuccess() {

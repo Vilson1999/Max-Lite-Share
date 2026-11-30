@@ -24,6 +24,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -45,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -71,11 +74,13 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.RadarScreen
 import com.example.ui.screens.ReceiveScreen
+import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.TransferScreen
 import com.example.transfer.AppApkSharer
 import com.example.ui.components.KeepScreenOnEffect
 import com.example.ui.theme.AppTheme
 import com.example.viewmodel.MainViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -361,6 +366,21 @@ fun MainAppContent(
     var promptedPermissionsOnScreen by remember { mutableStateOf<AppScreen?>(null) }
     var hasPromptedAllFilesOnStart by remember { mutableStateOf(false) }
     var showStartupAllFilesDialog by remember { mutableStateOf(false) }
+    var showSplash by rememberSaveable { mutableStateOf(true) }
+
+    val shouldShowSplash = showSplash &&
+        incomingSharedUris.isEmpty() &&
+        !isTransferActive &&
+        !isTransferComplete
+
+    LaunchedEffect(shouldShowSplash) {
+        if (shouldShowSplash) {
+            delay(1250L)
+            showSplash = false
+        } else {
+            showSplash = false
+        }
+    }
 
     val isSharingOrReceiveScreen = currentScreen == AppScreen.RADAR ||
         currentScreen == AppScreen.RECEIVE
@@ -445,9 +465,9 @@ fun MainAppContent(
         }
     }
 
-    // Ask for All Files permission at app start if not yet granted
-    LaunchedEffect(currentScreen) {
-        if (currentScreen == AppScreen.HOME && !hasPromptedAllFilesOnStart) {
+    // Ask for All Files permission at app start if not yet granted (after splash dismisses)
+    LaunchedEffect(currentScreen, shouldShowSplash) {
+        if (!shouldShowSplash && currentScreen == AppScreen.HOME && !hasPromptedAllFilesOnStart) {
             hasPromptedAllFilesOnStart = true
             if (!DeviceBrowser.hasAllFilesAccess(context)) {
                 showStartupAllFilesDialog = true
@@ -877,13 +897,24 @@ fun MainAppContent(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
-        Box(
+        Crossfade(
+            targetState = shouldShowSplash,
+            animationSpec = tween(durationMillis = 260),
+            label = "splash_transition",
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .background(MaterialTheme.colorScheme.background)
-        ) {
-            when (currentScreen) {
+        ) { splashActive ->
+            if (splashActive) {
+                SplashScreen()
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
+                    when (currentScreen) {
                 AppScreen.PROFILE -> {
                     if (isProfileCompleted) {
                         BackHandler {
@@ -1032,6 +1063,8 @@ fun MainAppContent(
                         onCancelAll = { viewModel.resetToHome() },
                         onDone = { viewModel.resetToHome() }
                     )
+                }
+                    }
                 }
             }
         }

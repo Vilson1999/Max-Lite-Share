@@ -52,7 +52,7 @@ fun RadarScreen(
     selectedFiles: List<FileItem>,
     isScanning: Boolean,
     userName: String = "",
-    userAvatarIndex: Int = 0,
+    userAvatarIndex: Int = UserAvatarCatalog.DEFAULT_AVATAR_INDEX,
     connectingDeviceAddress: String? = null,
     onBackClick: () -> Unit,
     onDeviceClick: (WifiP2pDevice) -> Unit

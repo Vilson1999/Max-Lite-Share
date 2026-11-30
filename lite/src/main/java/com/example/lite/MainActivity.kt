@@ -24,6 +24,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -41,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +70,7 @@ import com.example.lite.ui.screens.HomeScreen
 import com.example.lite.ui.screens.ProfileScreen
 import com.example.lite.ui.screens.RadarScreen
 import com.example.lite.ui.screens.ReceiveScreen
+import com.example.lite.ui.screens.SplashScreen
 import com.example.lite.ui.screens.TransferScreen
 import com.example.lite.ui.theme.ClassicLiteTheme
 import com.example.lite.ui.theme.LiteTheme
@@ -319,6 +323,21 @@ fun MainAppContent(
     var permissionPromptMode by remember { mutableStateOf<PermissionPromptMode?>(null) }
     var dismissedSettingsOnScreen by remember { mutableStateOf<AppScreen?>(null) }
     var promptedPermissionsOnScreen by remember { mutableStateOf<AppScreen?>(null) }
+    var showSplash by rememberSaveable { mutableStateOf(true) }
+
+    val shouldShowSplash = showSplash &&
+        incomingSharedUris.isEmpty() &&
+        !isTransferActive &&
+        !isTransferComplete
+
+    LaunchedEffect(shouldShowSplash) {
+        if (shouldShowSplash) {
+            delay(1250L)
+            showSplash = false
+        } else {
+            showSplash = false
+        }
+    }
 
     val isSharingOrReceiveScreen = currentScreen == AppScreen.RADAR ||
         currentScreen == AppScreen.RECEIVE
@@ -662,13 +681,24 @@ fun MainAppContent(
 
     val colors = LiteTheme.colors
 
-    Box(
+    Crossfade(
+        targetState = shouldShowSplash,
+        animationSpec = tween(durationMillis = 260),
+        label = "lite_splash_transition",
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
             .windowInsetsPadding(WindowInsets.safeDrawing)
-    ) {
-        when (currentScreen) {
+    ) { splashActive ->
+        if (splashActive) {
+            SplashScreen()
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colors.background)
+            ) {
+                when (currentScreen) {
             AppScreen.PROFILE -> {
                 if (isProfileCompleted) {
                     BackHandler {
@@ -795,6 +825,8 @@ fun MainAppContent(
                     style = LiteTheme.typography.bodyMedium,
                     color = colors.onSurface
                 )
+            }
+                }
             }
         }
     }

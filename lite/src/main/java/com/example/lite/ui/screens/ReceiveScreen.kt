@@ -34,7 +34,7 @@ import com.example.lite.ui.theme.LiteTheme
 @Composable
 fun ReceiveScreen(
     userName: String,
-    userAvatarIndex: Int = 0,
+    userAvatarIndex: Int = UserAvatarCatalog.DEFAULT_AVATAR_INDEX,
     receiveLocationLabel: String = "Downloads/Max Lite",
     onBackClick: () -> Unit
 ) {

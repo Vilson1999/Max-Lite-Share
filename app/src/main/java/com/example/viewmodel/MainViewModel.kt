@@ -6,8 +6,10 @@ import android.content.Context
 import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
+import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pDevice
 import android.net.wifi.p2p.WifiP2pManager
+import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Log
@@ -38,6 +40,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -117,9 +120,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val peerAvatars = wifiDirectManager.peerAvatars
     val isDiscovering = wifiDirectManager.isDiscovering
 
-    private val _userName = MutableStateFlow(
-        prefs.getString("user_name", null) ?: (android.os.Build.MODEL ?: "User")
-    )
+    private fun getDeviceModelName(): String {
+        return android.os.Build.MODEL?.trim()?.takeIf { it.isNotBlank() } ?: "Android Device"
+    }
+
+    private val _userName = MutableStateFlow(getDeviceModelName())
     val userName: StateFlow<String> = _userName.asStateFlow()
 
     private val _userAvatarIndex = MutableStateFlow(
@@ -253,14 +258,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveUserProfile(name: String, avatarIndex: Int) {
-        val trimmed = name.trim().ifEmpty { _userName.value }
+    fun saveUserProfile(@Suppress("UNUSED_PARAMETER") name: String, avatarIndex: Int) {
+        val deviceName = getDeviceModelName()
         val safeAvatar = avatarIndex.coerceIn(0, 9)
-        _userName.value = trimmed
+        _userName.value = deviceName
         _userAvatarIndex.value = safeAvatar
         _isProfileCompleted.value = true
         prefs.edit()
-            .putString("user_name", trimmed)
+            .putString("user_name", deviceName)
             .putInt("user_avatar_index", safeAvatar)
             .putBoolean("profile_completed", true)
             .apply()
@@ -644,20 +649,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _connectingDeviceAddress.value = device.deviceAddress
         TransferSessionManager.clearError()
 
-        // Timeout guard if peer declines or system invitation expires
-        connectTimeoutJob?.cancel()
-        connectTimeoutJob = viewModelScope.launch {
-            delay(25000L)
-            if (_connectingDeviceAddress.value == device.deviceAddress &&
-                _currentScreen.value == AppScreen.RADAR &&
-                !TransferSessionManager.isTransferActive.value
-            ) {
-                _connectingDeviceAddress.value = null
-                wifiDirectManager.cancelConnect()
-            }
-        }
-
         if (device.status == WifiP2pDevice.CONNECTED) {
+            connectTimeoutJob?.cancel()
+            connectTimeoutJob = viewModelScope.launch {
+                delay(20_000L)
+                if (_connectingDeviceAddress.value == device.deviceAddress &&
+                    _currentScreen.value == AppScreen.RADAR &&
+                    !TransferSessionManager.isTransferActive.value
+                ) {
+                    _connectingDeviceAddress.value = null
+                    wifiDirectManager.cancelConnect()
+                }
+            }
             wifiDirectManager.requestConnectionInfo { info ->
                 if (info.groupFormed && _currentScreen.value == AppScreen.RADAR && !TransferSessionManager.isTransferActive.value) {
                     stopDiscoveryLoop()
@@ -669,20 +672,62 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        val initiateConnect: () -> Unit = {
+        val try5GhzFirst = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && wifiDirectManager.is5GhzSupported()
+        val fallenBackTo24Ghz = AtomicBoolean(false)
+
+        fun isAttemptStillValid(): Boolean =
+            _connectingDeviceAddress.value == device.deviceAddress &&
+                _currentScreen.value == AppScreen.RADAR &&
+                !TransferSessionManager.isTransferActive.value
+
+        fun scheduleTimeout(durationMs: Long, onTimeout: () -> Unit) {
+            connectTimeoutJob?.cancel()
+            connectTimeoutJob = viewModelScope.launch {
+                delay(durationMs)
+                if (isAttemptStillValid()) {
+                    onTimeout()
+                }
+            }
+        }
+
+        lateinit var attemptConnect: (Int) -> Unit
+
+        fun fallbackTo24Ghz() {
+            if (!fallenBackTo24Ghz.compareAndSet(false, true)) return
+            scheduleTimeout(15_000L) {
+                _connectingDeviceAddress.value = null
+                wifiDirectManager.cancelConnect()
+            }
+            wifiDirectManager.cancelConnect {
+                viewModelScope.launch {
+                    delay(450L)
+                    if (isAttemptStillValid()) {
+                        attemptConnect(WifiP2pConfig.GROUP_OWNER_BAND_2GHZ)
+                    }
+                }
+            }
+        }
+
+        attemptConnect = { preferredBand ->
             wifiDirectManager.connectToDevice(
                 device = device,
                 groupOwnerIntent = 0,
+                preferredBand = preferredBand,
                 onFailure = { reason ->
-                    if (reason == WifiP2pManager.BUSY || reason == WifiP2pManager.ERROR) {
+                    if (!isAttemptStillValid()) return@connectToDevice
+                    if (preferredBand == WifiP2pConfig.GROUP_OWNER_BAND_5GHZ) {
+                        fallbackTo24Ghz()
+                    } else if (reason == WifiP2pManager.BUSY || reason == WifiP2pManager.ERROR) {
                         wifiDirectManager.cancelConnect {
                             viewModelScope.launch {
-                                delay(700)
-                                if (_currentScreen.value == AppScreen.RADAR) {
+                                delay(700L)
+                                if (isAttemptStillValid()) {
                                     wifiDirectManager.connectToDevice(
                                         device = device,
                                         groupOwnerIntent = 0,
+                                        preferredBand = WifiP2pConfig.GROUP_OWNER_BAND_2GHZ,
                                         onFailure = { retryReason ->
+                                            connectTimeoutJob?.cancel()
                                             _connectingDeviceAddress.value = null
                                             TransferSessionManager.setError("Connect failed (${reasonText(retryReason)})")
                                         }
@@ -691,6 +736,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
                     } else {
+                        connectTimeoutJob?.cancel()
                         _connectingDeviceAddress.value = null
                         TransferSessionManager.setError("Connect failed (${reasonText(reason)})")
                     }
@@ -698,17 +744,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
+        if (try5GhzFirst) {
+            scheduleTimeout(10_000L) {
+                fallbackTo24Ghz()
+            }
+        } else {
+            scheduleTimeout(20_000L) {
+                _connectingDeviceAddress.value = null
+                wifiDirectManager.cancelConnect()
+            }
+        }
+
+        val initialBand = if (try5GhzFirst) {
+            WifiP2pConfig.GROUP_OWNER_BAND_5GHZ
+        } else {
+            WifiP2pConfig.GROUP_OWNER_BAND_2GHZ
+        }
+
         if (device.status == WifiP2pDevice.INVITED) {
             wifiDirectManager.cancelConnect {
                 viewModelScope.launch {
-                    delay(500)
-                    if (_currentScreen.value == AppScreen.RADAR) {
-                        initiateConnect()
+                    delay(500L)
+                    if (isAttemptStillValid()) {
+                        attemptConnect(initialBand)
                     }
                 }
             }
         } else {
-            initiateConnect()
+            attemptConnect(initialBand)
         }
     }
 
