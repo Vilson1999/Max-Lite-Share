@@ -13,18 +13,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.lite.ui.components.AppIcons
@@ -44,133 +40,135 @@ fun ReceiveScreen(
 ) {
     val colors = LiteTheme.colors
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
-            .testTag("receive_screen"),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .testTag("receive_screen")
     ) {
-        AppTopBar(
-            title = "Receive Files",
-            subtitle = "Wi-Fi Direct",
-            onBackClick = onBackClick
-        )
+        Column(modifier = Modifier.fillMaxSize()) {
+            AppTopBar(
+                title = "Receive Files",
+                subtitle = "Wi-Fi Direct Beacon",
+                onBackClick = onBackClick
+            )
 
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .widthIn(max = 520.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.surfaceVariant)
-                    .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .fillMaxSize()
+                    .padding(horizontal = 22.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.surfaceVariant)
+                        .border(1.dp, colors.outline, RoundedCornerShape(16.dp))
+                        .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(colors.secondaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        LiteIcon(
-                            imageVector = AppIcons.FileDownload,
-                            contentDescription = null,
-                            tint = colors.secondary,
-                            modifier = Modifier.size(20.dp)
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.secondary.copy(alpha = 0.16f))
+                                .border(1.dp, colors.secondary.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LiteIcon(
+                                imageVector = AppIcons.FileDownload,
+                                contentDescription = null,
+                                tint = colors.secondary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        Column {
+                            LiteText(
+                                text = "VISIBLE AS",
+                                style = LiteTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            LiteText(
+                                text = userName.ifBlank { "Max Lite User" },
+                                style = LiteTheme.typography.titleMedium,
+                                color = colors.onSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
 
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Column {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.tertiary.copy(alpha = 0.16f))
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
                         LiteText(
-                            text = "VISIBLE AS",
+                            text = "ACTIVE",
                             style = LiteTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant
-                        )
-                        LiteText(
-                            text = userName.ifBlank { "Max Lite User" },
-                            style = LiteTheme.typography.titleMedium,
-                            color = colors.onSurface,
-                            fontWeight = FontWeight.Bold
+                            color = colors.tertiary
                         )
                     }
                 }
 
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(colors.tertiary.copy(alpha = 0.14f))
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .size(292.dp)
+                        .clip(CircleShape)
+                        .background(colors.surfaceVariant.copy(alpha = 0.35f))
+                        .border(1.dp, colors.secondary.copy(alpha = 0.25f), CircleShape)
+                        .padding(10.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    LiteText(
-                        text = "ACTIVE",
-                        style = LiteTheme.typography.labelSmall,
-                        color = colors.tertiary
+                    PulseAnimation(
+                        modifier = Modifier.fillMaxSize(),
+                        pulseColor = colors.secondary,
+                        avatarDrawableRes = UserAvatarCatalog.getDrawableRes(userAvatarIndex),
+                        avatarSize = 124.dp,
+                        isActive = true
                     )
                 }
-            }
 
-            Column(
-                modifier = Modifier.padding(vertical = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                PulseAnimation(
-                    modifier = Modifier.size(148.dp),
-                    pulseColor = colors.secondary,
-                    avatarDrawableRes = UserAvatarCatalog.getDrawableRes(userAvatarIndex),
-                    avatarSize = 96.dp,
-                    isActive = true
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(colors.secondary)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.surfaceVariant)
+                        .border(1.dp, colors.secondary.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                        .padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(colors.secondary)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        LiteText(
+                            text = "READY TO RECEIVE",
+                            style = LiteTheme.typography.labelLarge,
+                            color = colors.secondary,
+                            letterSpacing = 1.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
                     LiteText(
-                        text = "READY TO RECEIVE",
-                        style = LiteTheme.typography.labelLarge,
-                        color = colors.secondary,
-                        letterSpacing = 0.8.sp
+                        text = "Incoming files save to $receiveLocationLabel",
+                        style = LiteTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                        fontSize = 12.sp
                     )
                 }
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.surfaceVariant)
-                    .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
-                    .padding(14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                LiteText(
-                    text = "Save location: $receiveLocationLabel",
-                    style = LiteTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
             }
         }
     }

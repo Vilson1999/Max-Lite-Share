@@ -142,7 +142,15 @@ fun FilePickerScreen(
     var isPreparingSend by remember { mutableStateOf(false) }
 
     LaunchedEffect(pagerState.currentPage) {
-        tabRowState.animateScrollToItem(pagerState.currentPage)
+        val page = pagerState.currentPage
+        val layoutInfo = tabRowState.layoutInfo
+        val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == page }
+        val isFullyVisible = visibleItem != null &&
+            visibleItem.offset >= layoutInfo.viewportStartOffset &&
+            (visibleItem.offset + visibleItem.size) <= layoutInfo.viewportEndOffset
+        if (!isFullyVisible) {
+            tabRowState.animateScrollToItem(page)
+        }
     }
 
     val selectedMedia = remember { mutableStateMapOf<String, PickerMediaItem>() }
@@ -283,10 +291,11 @@ fun FilePickerScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Main swipeable category pages
+            // Main swipeable category pages (Image, Video, Music, Apps, Files)
             HorizontalPager(
                 state = pagerState,
                 beyondViewportPageCount = 1,
+                userScrollEnabled = true,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()

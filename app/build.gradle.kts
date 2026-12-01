@@ -15,8 +15,8 @@ android {
     applicationId = "com.maxshare.vilson"
     minSdk = 28
     targetSdk = 36
-    versionCode = appVersionCodeProp ?: 12
-    versionName = appVersionNameProp ?: "1.0.12"
+    versionCode = appVersionCodeProp ?: 10013
+    versionName = appVersionNameProp ?: "1.0.13"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     resourceConfigurations += listOf("en")

@@ -304,10 +304,11 @@ fun FilesBrowserSection(
         }
 
         if (extraExternalRoots.isNotEmpty()) {
+            val extraRootsScrollState = rememberScrollState()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
+                    .horizontalScroll(extraRootsScrollState, enabled = extraRootsScrollState.maxValue > 0)
                     .padding(horizontal = 16.dp, vertical = 2.dp)
                     .testTag("extra_storage_roots_row"),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -463,10 +464,11 @@ fun FilesBrowserSection(
                     Spacer(modifier = Modifier.width(8.dp))
                 }
 
+                val breadcrumbsScrollState = rememberScrollState()
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
+                        .horizontalScroll(breadcrumbsScrollState, enabled = breadcrumbsScrollState.maxValue > 0),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     breadcrumbs.forEachIndexed { index, crumb ->
