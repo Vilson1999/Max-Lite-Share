@@ -81,20 +81,13 @@ jobs:
       - name: Determine Release Version
         id: version
         run: |
-          BASE_CODE=$(sed -nE 's/.*appVersionCodeProp \?: ([0-9]+).*/\1/p' app/build.gradle.kts | head -n 1)
-          BASE_CODE=${BASE_CODE:-10013}
-          BASE_VER=$(sed -nE 's/.*appVersionNameProp \?: "([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)
-          BASE_PATCH=${BASE_VER##*.}
-          if ! [[ "$BASE_PATCH" =~ ^[0-9]+$ ]]; then
-            BASE_PATCH=13
-          fi
           if [[ "${{ github.ref }}" == refs/tags/* ]]; then
             RELEASE_TAG="${{ github.ref_name }}"
           else
-            RELEASE_TAG="v1.0.$((BASE_PATCH + ${{ github.run_number }}))"
+            RELEASE_TAG="v1.0.${{ github.run_number }}"
           fi
           APP_VERSION_NAME="${RELEASE_TAG#v}"
-          APP_VERSION_CODE=$((BASE_CODE + ${{ github.run_number }}))
+          APP_VERSION_CODE=$((1000 + ${{ github.run_number }}))
           echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "version_name=$APP_VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "version_code=$APP_VERSION_CODE" >> "$GITHUB_OUTPUT"
@@ -118,8 +111,7 @@ jobs:
               -keystore "$KEYSTORE_OUT" \
               -alias androiddebugkey \
               -destalias upload \
-              -storepass android \
-              -keypass android
+              -storepass android
             echo "KEYSTORE_PATH=$KEYSTORE_OUT" >> "$GITHUB_ENV"
             echo "STORE_PASSWORD=android" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=android" >> "$GITHUB_ENV"
@@ -138,13 +130,6 @@ jobs:
 
       - name: Build Max Share & Max Lite Release APKs
         run: |
-          mkdir -p lite/src/main/res/drawable
-          for img in app/src/main/res/drawable/img_avatar_*.webp; do
-            base=$(basename "$img")
-            if [ ! -f "lite/src/main/res/drawable/$base" ]; then
-              cp "$img" "lite/src/main/res/drawable/$base"
-            fi
-          done
           gradle :app:assembleRelease :lite:assembleRelease -PsplitApk \
             -PappVersionCode="${{ steps.version.outputs.version_code }}" \
             -PappVersionName="${{ steps.version.outputs.version_name }}" \

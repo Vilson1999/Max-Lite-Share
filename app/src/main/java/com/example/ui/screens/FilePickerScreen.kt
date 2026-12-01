@@ -35,6 +35,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -141,16 +143,8 @@ fun FilePickerScreen(
     var mediaDeniedPermanently by remember { mutableStateOf(false) }
     var isPreparingSend by remember { mutableStateOf(false) }
 
-    LaunchedEffect(pagerState.currentPage) {
-        val page = pagerState.currentPage
-        val layoutInfo = tabRowState.layoutInfo
-        val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == page }
-        val isFullyVisible = visibleItem != null &&
-            visibleItem.offset >= layoutInfo.viewportStartOffset &&
-            (visibleItem.offset + visibleItem.size) <= layoutInfo.viewportEndOffset
-        if (!isFullyVisible) {
-            tabRowState.animateScrollToItem(page)
-        }
+    LaunchedEffect(pagerState.targetPage) {
+        tabRowState.animateScrollToItem(pagerState.targetPage)
     }
 
     val selectedMedia = remember { mutableStateMapOf<String, PickerMediaItem>() }
@@ -250,7 +244,7 @@ fun FilePickerScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 itemsIndexed(categories) { index, category ->
-                    val isSelected = pagerState.currentPage == index
+                    val isSelected = pagerState.targetPage == index
                     val count = when (category) {
                         PickerCategory.IMAGE -> images.size
                         PickerCategory.VIDEO -> videos.size
@@ -296,6 +290,10 @@ fun FilePickerScreen(
                 state = pagerState,
                 beyondViewportPageCount = 1,
                 userScrollEnabled = true,
+                flingBehavior = PagerDefaults.flingBehavior(
+                    state = pagerState,
+                    pagerSnapDistance = PagerSnapDistance.atMost(1)
+                ),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()

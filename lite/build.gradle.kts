@@ -15,8 +15,8 @@ android {
     applicationId = "com.maxlite.vilson"
     minSdk = 28
     targetSdk = 36
-    versionCode = appVersionCodeProp ?: 10013
-    versionName = appVersionNameProp ?: "1.0.13"
+    versionCode = appVersionCodeProp ?: 12
+    versionName = appVersionNameProp ?: "1.0.12"
 
     resourceConfigurations += listOf("en")
 
@@ -56,12 +56,12 @@ android {
 
   buildTypes {
     release {
+      isDebuggable = false
+      isJniDebuggable = false
+      isPseudoLocalesEnabled = false
       isCrunchPngs = true
       isMinifyEnabled = true
       isShrinkResources = true
-      vcsInfo {
-        include = false
-      }
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "../app/proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
     }

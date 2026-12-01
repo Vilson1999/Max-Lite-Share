@@ -276,7 +276,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     init {
-        TempFileCacheManager.openSession(application, cleanStale = true)
+        TempFileCacheManager.openSessionAsync(application, cleanStale = true)
         preloadDeviceFilesOnStartup()
         TransferSessionManager.onTransferStartedUi = {
             _connectingDeviceAddress.value = null

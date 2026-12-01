@@ -65,6 +65,26 @@ object TempFileCacheManager {
     }
 
     /**
+     * Marks the session active immediately and initializes/cleans temporary cache off the main thread.
+     */
+    fun openSessionAsync(context: Context, cleanStale: Boolean = false) {
+        val appContext = context.applicationContext
+        sessionActive.set(true)
+        ioScope.launch {
+            synchronized(lock) {
+                if (!sessionActive.get()) return@launch
+                if (cleanStale) {
+                    deleteCacheDirectoriesLocked(appContext)
+                }
+                getRootDir(appContext).mkdirs()
+                getIndexDir(appContext).mkdirs()
+                getThumbnailsDir(appContext).mkdirs()
+                getWorkDir(appContext).mkdirs()
+            }
+        }
+    }
+
+    /**
      * Deletes all temporary session cache files (and stray APK share/icon temps) asynchronously.
      */
     fun closeSessionAsync(context: Context) {

@@ -340,11 +340,11 @@ private fun DrawScope.drawBrandSmileArrowWithBadge(w: Float, h: Float) {
     )
 
     // Dark red badge joined seamlessly into bottom middle center of arrow (xCenter = 0.490f)
-    val pillWidth = w * 0.30f
-    val pillHeight = h * 0.112f
+    val pillWidth = w * 0.305f
+    val pillHeight = h * 0.126f
     val pillLeft = w * 0.490f - pillWidth * 0.5f
-    val pillTop = h * 0.832f
-    val pillCorner = CornerRadius(pillHeight * 0.44f, pillHeight * 0.44f)
+    val pillTop = h * 0.818f
+    val pillCorner = CornerRadius(pillHeight * 0.40f, pillHeight * 0.40f)
 
     drawRoundRect(
         color = Color(0x48280303),
@@ -357,14 +357,14 @@ private fun DrawScope.drawBrandSmileArrowWithBadge(w: Float, h: Float) {
         topLeft = Offset(pillLeft, pillTop),
         size = Size(pillWidth, pillHeight),
         cornerRadius = pillCorner,
-        style = Stroke(width = w * 0.024f)
+        style = Stroke(width = w * 0.025f)
     )
     drawRoundRect(
         brush = Brush.horizontalGradient(
             colors = listOf(
-                Color(0xFF4C0507),
-                Color(0xFF820B0E),
-                Color(0xFF4C0507)
+                Color(0xFF450507),
+                Color(0xFF74090C),
+                Color(0xFF450507)
             ),
             startX = pillLeft,
             endX = pillLeft + pillWidth
@@ -384,12 +384,12 @@ private fun DrawScope.drawBrandSmileArrowWithBadge(w: Float, h: Float) {
     clipPath(pillPath) {
         drawRect(
             brush = Brush.verticalGradient(
-                colors = listOf(Color(0x3AFFFFFF), Color(0x08FFFFFF)),
-                startY = h * 0.856f,
-                endY = pillTop + pillHeight * 0.56f
+                colors = listOf(Color(0x2EFFFFFF), Color(0x06FFFFFF)),
+                startY = h * 0.854f,
+                endY = pillTop + pillHeight * 0.58f
             ),
-            topLeft = Offset(pillLeft, h * 0.856f),
-            size = Size(pillWidth, pillHeight * 0.35f)
+            topLeft = Offset(pillLeft, h * 0.854f),
+            size = Size(pillWidth, pillHeight * 0.34f)
         )
     }
 
