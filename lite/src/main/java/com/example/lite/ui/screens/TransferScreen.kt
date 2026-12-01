@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -58,169 +57,182 @@ fun TransferScreen(
     val colors = LiteTheme.colors
     val primaryAccent = if (direction == TransferDirection.SEND) colors.primary else colors.secondary
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
-            .testTag("transfer_screen"),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .testTag("transfer_screen")
     ) {
-        AppTopBar(
-            title = when {
-                isComplete -> "Transfer Complete"
-                direction == TransferDirection.SEND -> "Sending Files"
-                else -> "Receiving Files"
-            },
-            subtitle = "${files.count { it.status == TransferStatus.COMPLETED }} / ${files.size} COMPLETED",
-            onBackClick = if (isComplete) onDone else onCancelAll
-        )
+        Column(modifier = Modifier.fillMaxSize()) {
+            AppTopBar(
+                title = if (isComplete) {
+                    "Transfer Complete"
+                } else if (direction == TransferDirection.SEND) {
+                    "Sending Files"
+                } else {
+                    "Receiving Files"
+                },
+                subtitle = "${files.count { it.status == TransferStatus.COMPLETED }} / ${files.size} COMPLETED",
+                onBackClick = if (isComplete) onDone else onCancelAll
+            )
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 560.dp)
-                .padding(horizontal = 16.dp, vertical = 6.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(colors.surfaceVariant)
-                .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
-                .padding(14.dp)
-        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(colors.surfaceVariant)
+                    .border(1.dp, colors.outline, RoundedCornerShape(18.dp))
+                    .padding(18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                (if (isComplete) colors.tertiary else primaryAccent).copy(alpha = 0.16f)
+                            )
+                            .border(
+                                1.dp,
+                                (if (isComplete) colors.tertiary else primaryAccent).copy(alpha = 0.45f),
+                                RoundedCornerShape(8.dp)
+                            )
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        LiteText(
+                            text = if (isComplete) "FINISHED" else if (direction == TransferDirection.SEND) "SENDING" else "RECEIVING",
+                            style = LiteTheme.typography.labelSmall,
+                            color = if (isComplete) colors.tertiary else primaryAccent
+                        )
+                    }
+
+                    LiteText(
+                        text = "${(stats.overallProgress * 100).toInt()}%",
+                        style = LiteTheme.typography.headlineMedium,
+                        color = colors.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                LiteProgressBar(
+                    progress = stats.overallProgress,
+                    color = if (isComplete) colors.tertiary else primaryAccent,
+                    trackColor = colors.outline,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .testTag("overall_progress_bar")
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    MetricTile(
+                        label = "TIME LEFT",
+                        value = if (isComplete) "00:00" else stats.formattedRemainingTime,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MetricTile(
+                        label = "TRANSFERRED",
+                        value = stats.formattedSizeProgress,
+                        modifier = Modifier.weight(1.35f)
+                    )
+                    MetricTile(
+                        label = "SPEED",
+                        value = if (isComplete) "0 B/s" else stats.formattedSpeed,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 LiteText(
-                    text = if (isComplete) "FINISHED" else if (direction == TransferDirection.SEND) "SENDING" else "RECEIVING",
-                    style = LiteTheme.typography.labelSmall,
-                    color = if (isComplete) colors.tertiary else primaryAccent,
-                    fontWeight = FontWeight.Bold
-                )
-                LiteText(
-                    text = "${(stats.overallProgress * 100).toInt()}%",
-                    style = LiteTheme.typography.titleLarge,
-                    color = colors.onSurface,
-                    fontWeight = FontWeight.Bold
+                    text = "QUEUE (${files.size})",
+                    style = LiteTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            LiteProgressBar(
-                progress = stats.overallProgress,
-                color = if (isComplete) colors.tertiary else primaryAccent,
-                trackColor = colors.outline,
+            LazyColumn(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .testTag("overall_progress_bar")
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = 12.dp)
             ) {
-                MetricTile(
-                    label = "LEFT",
-                    value = if (isComplete) "00:00" else stats.formattedRemainingTime,
-                    modifier = Modifier.weight(1f)
-                )
-                MetricTile(
-                    label = "SIZE",
-                    value = stats.formattedSizeProgress,
-                    modifier = Modifier.weight(1.35f)
-                )
-                MetricTile(
-                    label = "SPEED",
-                    value = if (isComplete) "0 B/s" else stats.formattedSpeed,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 560.dp)
-                .padding(horizontal = 18.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            LiteText(
-                text = "QUEUE (${files.size})",
-                style = LiteTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant
-            )
-        }
-
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .widthIn(max = 560.dp)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = 8.dp)
-        ) {
-            items(files, key = { it.id }) { file ->
-                TransferFileItem(
-                    file = file,
-                    primaryColor = primaryAccent,
-                    onCancelClick = { onCancelFile(file.id) }
-                )
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 560.dp)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-        ) {
-            if (isComplete) {
-                LiteButton(
-                    onClick = onDone,
-                    containerColor = colors.tertiary,
-                    contentColor = colors.onTertiary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("done_button")
-                ) {
-                    LiteText(
-                        text = "DONE",
-                        style = LiteTheme.typography.labelLarge,
-                        letterSpacing = 0.8.sp,
-                        color = colors.onTertiary
+                items(files, key = { it.id }) { file ->
+                    TransferFileItem(
+                        file = file,
+                        primaryColor = primaryAccent,
+                        onCancelClick = { onCancelFile(file.id) }
                     )
                 }
-            } else {
-                LiteButton(
-                    onClick = onCancelAll,
-                    containerColor = colors.surfaceVariant,
-                    contentColor = colors.error,
-                    borderColor = colors.error.copy(alpha = 0.45f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("cancel_all_button")
-                ) {
-                    LiteIcon(
-                        imageVector = AppIcons.Close,
-                        contentDescription = null,
-                        tint = colors.error,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    LiteText(
-                        text = "CANCEL ALL",
-                        style = LiteTheme.typography.labelLarge,
-                        letterSpacing = 0.8.sp,
-                        color = colors.error
-                    )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+            ) {
+                if (isComplete) {
+                    LiteButton(
+                        onClick = onDone,
+                        containerColor = colors.tertiary,
+                        contentColor = colors.onTertiary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("done_button")
+                    ) {
+                        LiteText(
+                            text = "DONE",
+                            style = LiteTheme.typography.labelLarge,
+                            letterSpacing = 1.sp,
+                            color = colors.onTertiary
+                        )
+                    }
+                } else {
+                    LiteButton(
+                        onClick = onCancelAll,
+                        containerColor = colors.surfaceVariant,
+                        contentColor = colors.error,
+                        borderColor = colors.error.copy(alpha = 0.5f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("cancel_all_button")
+                    ) {
+                        LiteIcon(
+                            imageVector = AppIcons.Close,
+                            contentDescription = null,
+                            tint = colors.error,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        LiteText(
+                            text = "CANCEL ALL",
+                            style = LiteTheme.typography.labelLarge,
+                            letterSpacing = 1.sp,
+                            color = colors.error
+                        )
+                    }
                 }
             }
         }
@@ -237,10 +249,10 @@ private fun MetricTile(
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(colors.background)
-            .border(1.dp, colors.outline, RoundedCornerShape(10.dp))
-            .padding(horizontal = 6.dp, vertical = 8.dp),
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.background.copy(alpha = 0.6f))
+            .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+            .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         LiteText(
@@ -251,6 +263,7 @@ private fun MetricTile(
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
         )
+        Spacer(modifier = Modifier.height(3.dp))
         LiteText(
             text = label,
             style = LiteTheme.typography.labelSmall,
@@ -278,10 +291,10 @@ private fun TransferFileItem(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(colors.surfaceVariant)
-            .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
-            .padding(12.dp)
+            .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
+            .padding(14.dp)
             .testTag("file_item_${file.id}")
     ) {
         Row(
@@ -291,9 +304,10 @@ private fun TransferFileItem(
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(44.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(accentColor.copy(alpha = 0.14f)),
+                    .background(accentColor.copy(alpha = 0.14f))
+                    .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 LiteIcon(
@@ -304,7 +318,7 @@ private fun TransferFileItem(
                     },
                     contentDescription = null,
                     tint = accentColor,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
@@ -313,7 +327,8 @@ private fun TransferFileItem(
             Column(modifier = Modifier.weight(1f)) {
                 LiteText(
                     text = file.name,
-                    style = LiteTheme.typography.titleSmall,
+                    style = LiteTheme.typography.titleMedium,
+                    fontSize = 14.sp,
                     color = colors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -323,13 +338,14 @@ private fun TransferFileItem(
                     LiteText(
                         text = file.relativeFolder,
                         style = LiteTheme.typography.labelSmall,
+                        fontSize = 11.sp,
                         color = colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -364,6 +380,7 @@ private fun TransferFileItem(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
+                        .background(colors.outline.copy(alpha = 0.35f))
                         .clickable { onCancelClick() }
                         .testTag("cancel_file_button_${file.id}"),
                     contentAlignment = Alignment.Center
@@ -379,7 +396,7 @@ private fun TransferFileItem(
         }
 
         if (file.status == TransferStatus.TRANSFERRING) {
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             LiteProgressBar(
                 progress = file.progress,
                 color = primaryColor,

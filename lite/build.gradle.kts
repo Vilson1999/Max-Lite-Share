@@ -59,9 +59,6 @@ android {
       isCrunchPngs = true
       isMinifyEnabled = true
       isShrinkResources = true
-      vcsInfo {
-        include = false
-      }
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "../app/proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
     }

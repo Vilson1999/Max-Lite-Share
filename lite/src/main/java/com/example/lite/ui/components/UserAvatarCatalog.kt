@@ -12,15 +12,20 @@ data class UserAvatarOption(
 object UserAvatarCatalog {
     const val DEFAULT_AVATAR_INDEX = 4
 
-    val defaultAvatar = UserAvatarOption(
-        index = DEFAULT_AVATAR_INDEX,
-        drawableRes = R.drawable.img_avatar_05_1795273340360,
-        label = "DJ Panda"
+    val avatars: List<UserAvatarOption> = listOf(
+        UserAvatarOption(0, R.drawable.img_avatar_01_1795273338577, "Cyber Fox"),
+        UserAvatarOption(1, R.drawable.img_avatar_02_1795273340504, "Astro Visor"),
+        UserAvatarOption(2, R.drawable.img_avatar_03_1795273339509, "Emerald Owl"),
+        UserAvatarOption(3, R.drawable.img_avatar_04_1795273339997, "Shiba Tech"),
+        UserAvatarOption(4, R.drawable.img_avatar_05_1795273340360, "DJ Panda"),
+        UserAvatarOption(5, R.drawable.img_avatar_06_1795273356658, "Aero Bot"),
+        UserAvatarOption(6, R.drawable.img_avatar_07_1795273356817, "Night Panther"),
+        UserAvatarOption(7, R.drawable.img_avatar_08_1795273355581, "Red Panda"),
+        UserAvatarOption(8, R.drawable.img_avatar_09_1795273356716, "Prism Phoenix"),
+        UserAvatarOption(9, R.drawable.img_avatar_10_1795273358963, "Pilot Cat")
     )
 
-    val avatars: List<UserAvatarOption> = listOf(defaultAvatar)
-
-    fun getDrawableRes(@Suppress("UNUSED_PARAMETER") index: Int): Int {
-        return defaultAvatar.drawableRes
+    fun getDrawableRes(index: Int): Int {
+        return avatars.getOrElse(index) { avatars[DEFAULT_AVATAR_INDEX] }.drawableRes
     }
 }
