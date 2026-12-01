@@ -62,6 +62,9 @@ android {
       isCrunchPngs = true
       isMinifyEnabled = true
       isShrinkResources = true
+      vcsInfo {
+        include = false
+      }
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.

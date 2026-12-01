@@ -1,8 +1,15 @@
-<p align="center">
-  <img src="https://raw.githubusercontent.com/Vilson1999/Big-Share/main/app/src/main/res/drawable/ic_launcher_art.webp" alt="Max Share app icon" width="140" />
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="https://raw.githubusercontent.com/Vilson1999/Big-Share/main/lite/src/main/res/drawable/lite_launcher_art.webp" alt="Max Lite app icon" width="140" />
-</p>
+<table align="center">
+  <tr>
+    <td align="center" width="190">
+      <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="Max Share app icon" width="136" /><br />
+      <strong>Max Share</strong>
+    </td>
+    <td align="center" width="190">
+      <img src="lite/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="Max Lite app icon" width="136" /><br />
+      <strong>Max Lite</strong>
+    </td>
+  </tr>
+</table>
 
 <h1 align="center">Max Share &amp; Max Lite</h1>
 
@@ -19,27 +26,27 @@
 
 | Feature | Max Share (`com.maxshare.vilson`) | Max Lite (`com.maxlite.vilson`) |
 |---|---|---|
-| **App Icon** | Rounded liquid-glass dual-phone icon | Rounded liquid-glass dual-phone icon with **LITE** label |
-| **File Selection** | Built-in File Picker (Images, Videos, Music, Apps, APKs, Internal & External/SD Storage Browser, Show Hidden Folders) + System Browser | Android System File Browser (`OpenMultipleDocuments`) + System Share Intent |
+| **App Icon** | Rounded liquid-glass dual-phone icon with dark-red **MAX** badge | Rounded liquid-glass dual-phone icon with dark-red **LITE** badge |
+| **File Selection** | Swipeable File Picker (Images, Videos, Music, Apps, APKs, Internal & External/SD Storage Browser, Show Hidden Folders) + System Browser | Android System File Browser (`OpenMultipleDocuments`) + System Share Intent |
 | **UI & Icons** | Material Design UI & Material Icon toggles (plus Classic mode) & Dynamic Colors | Classic Compose Foundation UI & Classic Icons only (zero Material Design library) |
-| **Transfer Notification** | Live progress notification (file/folder name, transferred/total size, %, progress bar; no cancel/stop buttons) | No sharing-detail notification |
-| **Background Behavior** | Continues active transfers seamlessly in background when switching apps | Stops immediately when closed from Recent Apps (`stopWithTask="true"`) |
+| **Notifications** | Disabled (distraction-free transfers) | Disabled (distraction-free transfers) |
+| **Transfer Stability** | Foreground wake & Wi-Fi locks kept active during transfers | Foreground wake & Wi-Fi locks kept active during transfers |
 | **Memory & Optimization** | Pre-scans device media/files/apps with thumbnail & disk index caching | Zero startup scanning, zero thumbnail/disk caches, compressed 96x96 avatars, 32 KB buffers |
 | **Cross-App Sharing** | Sends & receives directly with Max Share and Max Lite | Sends & receives directly with Max Share and Max Lite |
 
 ## Key Features
 
 ### Send & Receive
-- **Wi-Fi Direct + BLE Discovery:** Discovers nearby receivers offline without internet or a router, displaying user names and avatars over DNS-SD & BLE beacons.
-- **Required Settings Check:** Automatically prompts to enable Wi-Fi, Bluetooth, or Location when opening the Share or Receive screens.
+- **Wi-Fi Direct + BLE Discovery:** Discovers nearby receivers offline without internet or a router (preferring 5 GHz with 2.4 GHz fallback), displaying device names and avatars over DNS-SD & BLE beacons.
+- **Required Settings Check:** Automatically prompts to enable Wi-Fi, Bluetooth, or Location when sending or receiving files.
 - **Folder & Multi-File Transfers:** Preserves nested folder structure when sending directories and saves received files to `Downloads/Max Share`, `Downloads/Max Lite`, or a user-chosen SAF folder.
 - **Share App APK:** Built-in **Share App** button to send the installed APK directly to nearby devices.
 
-### Me & Settings Folders
-- **Profile Customization:** Set a display name and pick from 10 bundled avatars.
-- **Organized Setting Folders:** Settings are grouped inside expandable folders (`Theme`, `Appearance`, `Storage`) with instant persistence across app exits.
+### Me & Settings
+- **Profile Customization:** Uses the device model name automatically; choose from 10 bundled avatars in Max Share or the default DJ Panda avatar in Max Lite.
+- **Flat Settings Layout:** All settings (`Theme`, `Material Design`, `Show hidden folder`, and `Storage Location`) sit directly on the Me screen outside collapsible folders and persist across app exits.
 - **Material & Theme Toggles (Max Share):** Switch between System Default, Dark, and Light themes, and toggle Material Design UI and Material Design Icons independently.
-- **Storage Controls:** Choose a custom receive folder via Android's Storage Access Framework, and browse separated Internal Storage & External/SD Card roots with a **Show Hidden Folders** toggle in Max Share.
+- **Storage Controls:** Choose a custom receive folder via Android's Storage Access Framework, and browse separated Internal Storage & External/SD Card roots in Max Share.
 
 ## Releases & APK Downloads
 
@@ -65,15 +72,15 @@ app/src/main/java/com/example/        # Max Share (com.maxshare.vilson)
 ├── cache/       # Media thumbnail & index disk cache
 ├── model/       # Transfer models & UI settings enums
 ├── p2p/         # Wi-Fi Direct & BLE discovery
-├── picker/      # Device media, APK & storage browser
-├── transfer/    # P2P socket engine, foreground service & notifications
+├── picker/      # Swipeable device media, APK & storage browser
+├── transfer/    # P2P socket engine & transfer wake/Wi-Fi session locks
 ├── ui/          # Jetpack Compose screens, Material/Classic themes & icons
 └── viewmodel/   # App state & transfer coordination
 
 lite/src/main/java/com/example/lite/  # Max Lite (com.maxlite.vilson)
 ├── model/       # Lightweight transfer models
 ├── p2p/         # Compatible Wi-Fi Direct & BLE discovery
-├── transfer/    # Low-RAM transfer engine & task-bound guard service
+├── transfer/    # Low-RAM transfer engine & transfer wake/Wi-Fi session locks
 ├── ui/          # Pure Compose Foundation screens & Classic icons (no Material3)
 └── viewmodel/   # Lite state coordination
 ```

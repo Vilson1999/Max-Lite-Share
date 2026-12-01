@@ -24,8 +24,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -686,16 +684,13 @@ fun MainAppContent(
 
     val colors = LiteTheme.colors
 
-    Crossfade(
-        targetState = shouldShowSplash,
-        animationSpec = tween(durationMillis = 260),
-        label = "lite_splash_transition",
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
             .windowInsetsPadding(WindowInsets.safeDrawing)
-    ) { splashActive ->
-        if (splashActive) {
+    ) {
+        if (shouldShowSplash) {
             SplashScreen()
         } else {
             Box(
