@@ -5,7 +5,6 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,17 +28,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -81,9 +74,6 @@ fun ProfileScreen(
     val context = LocalContext.current
     val colors = LiteTheme.colors
 
-    var themeFolderExpanded by remember { mutableStateOf(false) }
-    var storageFolderExpanded by remember { mutableStateOf(true) }
-
     val appVersionLabel = remember(context) {
         try {
             val pm = context.packageManager
@@ -107,342 +97,314 @@ fun ProfileScreen(
         }
     }
 
-    val defaultAvatar = UserAvatarCatalog.avatars[UserAvatarCatalog.DEFAULT_AVATAR_INDEX]
+    val defaultAvatar = UserAvatarCatalog.defaultAvatar
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
-            .testTag("profile_screen")
+            .testTag("profile_screen"),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        AppTopBar(
+            title = if (isFirstLaunch) "Setup" else "Me",
+            subtitle = if (isFirstLaunch) "Device & storage" else "Settings",
+            onBackClick = if (isFirstLaunch) null else onBackClick
+        )
+
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            AppTopBar(
-                title = if (isFirstLaunch) "Create Profile" else "Me",
-                subtitle = if (isFirstLaunch) {
-                    "Device profile & storage"
-                } else {
-                    "Profile & settings"
-                },
-                onBackClick = if (isFirstLaunch) null else onBackClick
+            Image(
+                painter = painterResource(id = defaultAvatar.drawableRes),
+                contentDescription = defaultAvatar.label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(80.dp)
+                    .clip(CircleShape)
+                    .border(2.dp, colors.primary, CircleShape)
             )
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .widthIn(max = 560.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(106.dp)
-                        .clip(CircleShape)
-                        .border(
-                            width = 3.dp,
-                            brush = Brush.linearGradient(listOf(colors.primary, colors.secondary)),
-                            shape = CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(id = defaultAvatar.drawableRes),
-                        contentDescription = defaultAvatar.label,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+            Spacer(modifier = Modifier.height(14.dp))
 
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LiteText(
-                        text = "DEVICE NAME",
-                        style = LiteTheme.typography.labelMedium,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(colors.surfaceVariant)
-                            .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
-                            .padding(horizontal = 14.dp, vertical = 14.dp)
-                            .testTag("profile_name_input"),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        LiteText(
-                            text = initialName,
-                            style = LiteTheme.typography.titleMedium,
-                            color = colors.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(22.dp))
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    LiteText(
-                        text = "SETTINGS",
-                        style = LiteTheme.typography.labelMedium,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp)
-                    )
-
-                    if (!isFirstLaunch) {
-                        SettingFolderCard(
-                            title = "Theme",
-                            summary = themeMode.label,
-                            icon = AppIcons.Palette,
-                            expanded = themeFolderExpanded,
-                            folderTag = "setting_folder_theme",
-                            onToggle = { themeFolderExpanded = !themeFolderExpanded }
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(colors.surface)
-                                    .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
-                                    .padding(5.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                AppThemeMode.entries.forEach { mode ->
-                                    val isSelected = mode == themeMode
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(
-                                                if (isSelected) colors.primaryContainer else Color.Transparent
-                                            )
-                                            .border(
-                                                width = if (isSelected) 1.5.dp else 1.dp,
-                                                color = if (isSelected) colors.primary else colors.outline.copy(alpha = 0.4f),
-                                                shape = RoundedCornerShape(10.dp)
-                                            )
-                                            .clickable(
-                                                role = Role.RadioButton,
-                                                onClickLabel = "Select ${mode.label} theme"
-                                            ) {
-                                                onThemeModeSelect(mode)
-                                            }
-                                            .semantics {
-                                                selected = isSelected
-                                            }
-                                            .testTag("theme_option_${mode.key}"),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.Center,
-                                            modifier = Modifier.padding(horizontal = 6.dp)
-                                        ) {
-                                            if (isSelected) {
-                                                LiteIcon(
-                                                    imageVector = AppIcons.Check,
-                                                    contentDescription = null,
-                                                    tint = colors.onPrimaryContainer,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(5.dp))
-                                            }
-                                            LiteText(
-                                                text = mode.label,
-                                                style = LiteTheme.typography.labelLarge,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isSelected) {
-                                                    colors.onPrimaryContainer
-                                                } else {
-                                                    colors.onSurfaceVariant
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    SettingFolderCard(
-                        title = if (isFirstLaunch) "Storage Location" else "Storage",
-                        summary = receiveLocationLabel,
-                        icon = AppIcons.FolderOpen,
-                        expanded = storageFolderExpanded,
-                        folderTag = "setting_folder_storage",
-                        onToggle = { storageFolderExpanded = !storageFolderExpanded }
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            LiteText(
-                                text = "Received files save to",
-                                style = LiteTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant
-                            )
-                            LiteText(
-                                text = receiveLocationLabel,
-                                style = LiteTheme.typography.bodyMedium,
-                                color = colors.onSurface,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("storage_location_label")
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                LiteButton(
-                                    onClick = {
-                                        onExternalModalLaunch()
-                                        storageTreeLauncher.launch(null)
-                                    },
-                                    containerColor = colors.primaryContainer,
-                                    contentColor = colors.onPrimaryContainer,
-                                    cornerRadius = 12.dp,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("choose_storage_location_button")
-                                ) {
-                                    LiteText(
-                                        text = if (hasCustomReceiveLocation) "Change Location" else "Choose Location",
-                                        style = LiteTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colors.onPrimaryContainer
-                                    )
-                                }
-
-                                if (hasCustomReceiveLocation) {
-                                    LiteOutlinedButton(
-                                        onClick = { onReceiveLocationSelected(null) },
-                                        cornerRadius = 12.dp,
-                                        modifier = Modifier.testTag("reset_storage_location_button")
-                                    ) {
-                                        LiteText(
-                                            text = "Default",
-                                            style = LiteTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = colors.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (!isFirstLaunch) {
-                    Spacer(modifier = Modifier.height(22.dp))
-
-                    LiteButton(
-                        onClick = {
-                            onSaveProfile(initialName, UserAvatarCatalog.DEFAULT_AVATAR_INDEX)
-                        },
-                        enabled = initialName.isNotBlank(),
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .testTag("profile_save_button")
-                    ) {
-                        LiteText(
-                            text = "SAVE PROFILE",
-                            style = LiteTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp,
-                            color = if (initialName.isNotBlank()) colors.onPrimary else colors.outlineVariant
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(colors.surfaceVariant)
-                            .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                            .testTag("me_app_info_footer"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        GlassBrandIcon(
-                            badgeLabel = "LITE",
-                            size = 48.dp,
-                            description = stringResource(R.string.app_name)
-                        )
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            LiteText(
-                                text = stringResource(R.string.app_name),
-                                style = LiteTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("me_app_name")
-                            )
-                            LiteText(
-                                text = appVersionLabel,
-                                style = LiteTheme.typography.labelSmall,
-                                color = colors.primary,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.testTag("me_app_version")
-                            )
-                            LiteText(
-                                text = stringResource(R.string.developer_credit),
-                                style = LiteTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant,
-                                modifier = Modifier.testTag("developer_name_text")
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            if (isFirstLaunch) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                LiteText(
+                    text = "DEVICE",
+                    style = LiteTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 560.dp)
-                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surfaceVariant)
+                        .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("profile_name_input"),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    LiteButton(
-                        onClick = {
-                            onSaveProfile(initialName, UserAvatarCatalog.DEFAULT_AVATAR_INDEX)
-                        },
-                        enabled = initialName.isNotBlank(),
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .testTag("profile_save_button")
+                    LiteText(
+                        text = initialName,
+                        style = LiteTheme.typography.titleMedium,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                LiteText(
+                    text = "SETTINGS",
+                    style = LiteTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
+
+                if (!isFirstLaunch) {
+                    SettingCard {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            LiteIcon(
+                                imageVector = AppIcons.Palette,
+                                contentDescription = "Theme",
+                                tint = colors.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            LiteText(
+                                text = "Theme",
+                                style = LiteTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.onSurface
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.surface)
+                                .border(1.dp, colors.outline, RoundedCornerShape(10.dp))
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            AppThemeMode.entries.forEach { mode ->
+                                val isSelected = mode == themeMode
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (isSelected) colors.primaryContainer else Color.Transparent
+                                        )
+                                        .clickable(
+                                            role = Role.RadioButton,
+                                            onClickLabel = "Select ${mode.label} theme"
+                                        ) {
+                                            onThemeModeSelect(mode)
+                                        }
+                                        .semantics {
+                                            selected = isSelected
+                                        }
+                                        .testTag("theme_option_${mode.key}"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    LiteText(
+                                        text = mode.label,
+                                        style = LiteTheme.typography.labelLarge,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) {
+                                            colors.onPrimaryContainer
+                                        } else {
+                                            colors.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SettingCard {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        LiteIcon(
+                            imageVector = AppIcons.FolderOpen,
+                            contentDescription = "Storage Location",
+                            tint = colors.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
                         LiteText(
-                            text = "CONTINUE",
-                            style = LiteTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp,
-                            color = if (initialName.isNotBlank()) colors.onPrimary else colors.outlineVariant
+                            text = "Storage Location",
+                            style = LiteTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface
                         )
                     }
+
+                    LiteText(
+                        text = receiveLocationLabel,
+                        style = LiteTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("storage_location_label")
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LiteButton(
+                            onClick = {
+                                onExternalModalLaunch()
+                                storageTreeLauncher.launch(null)
+                            },
+                            containerColor = colors.primaryContainer,
+                            contentColor = colors.onPrimaryContainer,
+                            cornerRadius = 10.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("choose_storage_location_button")
+                        ) {
+                            LiteText(
+                                text = if (hasCustomReceiveLocation) "Change Location" else "Choose Location",
+                                style = LiteTheme.typography.labelLarge,
+                                fontSize = 13.sp,
+                                color = colors.onPrimaryContainer
+                            )
+                        }
+
+                        if (hasCustomReceiveLocation) {
+                            LiteOutlinedButton(
+                                onClick = { onReceiveLocationSelected(null) },
+                                cornerRadius = 10.dp,
+                                modifier = Modifier.testTag("reset_storage_location_button")
+                            ) {
+                                LiteText(
+                                    text = "Default",
+                                    style = LiteTheme.typography.labelLarge,
+                                    fontSize = 13.sp,
+                                    color = colors.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!isFirstLaunch) {
+                Spacer(modifier = Modifier.height(16.dp))
+
+                LiteButton(
+                    onClick = {
+                        onSaveProfile(initialName, UserAvatarCatalog.DEFAULT_AVATAR_INDEX)
+                    },
+                    enabled = initialName.isNotBlank(),
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("profile_save_button")
+                ) {
+                    LiteText(
+                        text = "SAVE",
+                        style = LiteTheme.typography.labelLarge,
+                        letterSpacing = 0.8.sp,
+                        color = if (initialName.isNotBlank()) colors.onPrimary else colors.outlineVariant
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surfaceVariant)
+                        .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .testTag("me_app_info_footer"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GlassBrandIcon(
+                        badgeLabel = "LITE",
+                        size = 40.dp,
+                        description = stringResource(R.string.app_name)
+                    )
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        LiteText(
+                            text = stringResource(R.string.app_name),
+                            style = LiteTheme.typography.titleSmall,
+                            color = colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("me_app_name")
+                        )
+                        LiteText(
+                            text = appVersionLabel,
+                            style = LiteTheme.typography.labelSmall,
+                            color = colors.primary,
+                            modifier = Modifier.testTag("me_app_version")
+                        )
+                        LiteText(
+                            text = stringResource(R.string.developer_credit),
+                            style = LiteTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            modifier = Modifier.testTag("developer_name_text")
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isFirstLaunch) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                LiteButton(
+                    onClick = {
+                        onSaveProfile(initialName, UserAvatarCatalog.DEFAULT_AVATAR_INDEX)
+                    },
+                    enabled = initialName.isNotBlank(),
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("profile_save_button")
+                ) {
+                    LiteText(
+                        text = "CONTINUE",
+                        style = LiteTheme.typography.labelLarge,
+                        letterSpacing = 0.8.sp,
+                        color = if (initialName.isNotBlank()) colors.onPrimary else colors.outlineVariant
+                    )
                 }
             }
         }
@@ -450,85 +412,19 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun SettingFolderCard(
-    title: String,
-    summary: String,
-    icon: ImageVector,
-    expanded: Boolean,
-    folderTag: String,
-    onToggle: () -> Unit,
+private fun SettingCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = LiteTheme.colors
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(colors.surfaceVariant)
             .border(1.dp, colors.outline, shape)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clickable { onToggle() }
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-                .testTag(folderTag),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.primary.copy(alpha = 0.14f))
-                    .border(1.dp, colors.primary.copy(alpha = 0.3f), RoundedCornerShape(10.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                LiteIcon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = colors.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                LiteText(
-                    text = title,
-                    style = LiteTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.onSurface
-                )
-                LiteText(
-                    text = summary,
-                    style = LiteTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            LiteIcon(
-                imageVector = AppIcons.ChevronRight,
-                contentDescription = if (expanded) "Collapse $title" else "Expand $title",
-                tint = colors.onSurfaceVariant,
-                modifier = Modifier
-                    .size(20.dp)
-                    .rotate(if (expanded) 90f else 0f)
-            )
-        }
-
-        AnimatedVisibility(visible = expanded) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                content = content
-            )
-        }
-    }
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        content = content
+    )
 }

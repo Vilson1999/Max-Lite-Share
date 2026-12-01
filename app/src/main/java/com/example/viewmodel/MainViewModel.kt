@@ -28,7 +28,6 @@ import com.example.picker.DeviceMediaScanner
 import com.example.picker.PickerAppItem
 import com.example.picker.PickerMediaItem
 import com.example.picker.PickerThumbnailCache
-import com.example.transfer.TransferForegroundService
 import com.example.transfer.TransferSessionManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -286,20 +285,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         TransferSessionManager.onTransferFinishedInBackground = {
             _connectingDeviceAddress.value = null
             stopBackgroundActivity()
-        }
-        var wasServiceRunning = false
-        viewModelScope.launch {
-            TransferForegroundService.isRunning.collect { running ->
-                if (wasServiceRunning && !running) {
-                    if (TransferSessionManager.isTransferActive.value) {
-                        cancelAllTransfers()
-                    }
-                    if (TransferSessionManager.isAppInBackground) {
-                        stopBackgroundActivity()
-                    }
-                }
-                wasServiceRunning = running
-            }
         }
         viewModelScope.launch {
             wifiDirectManager.connectionInfo.collect { info ->
@@ -781,10 +766,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         else -> "Error"
     }
 
-    private fun stopTransferForegroundService() {
-        TransferForegroundService.stop(getApplication())
-    }
-
     private fun startSendingFiles(isGroupOwner: Boolean, hostAddress: String) {
         TransferSessionManager.startSendingFiles(
             context = getApplication(),
@@ -822,8 +803,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         TransferSessionManager.isAppInBackground = false
         if (TransferSessionManager.isTransferActive.value) {
             _currentScreen.value = AppScreen.TRANSFER
-        } else {
-            stopTransferForegroundService()
         }
         TempFileCacheManager.openSession(getApplication(), cleanStale = false)
         wifiDirectManager.ensureRegistered()
@@ -835,14 +814,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         TransferSessionManager.isAppInBackground = true
         cacheBuildJob?.cancel()
         PickerThumbnailCache.clearMemoryCache()
-        if (TransferSessionManager.isTransferActive.value || TransferForegroundService.isRunning.value) {
-            // Keep transfer running uninterrupted in background via TransferForegroundService
-            TransferSessionManager.refreshNotification(getApplication())
+        if (TransferSessionManager.isTransferActive.value) {
             return
         }
 
-        // Foreground service is not running: close background work immediately
-        stopTransferForegroundService()
         resetToHome()
         wifiDirectManager.unregister()
         TempFileCacheManager.closeSessionAsync(getApplication())
@@ -874,8 +849,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         TransferSessionManager.onTransferFinishedInBackground = null
         cacheBuildJob?.cancel()
         stopDiscoveryLoop()
-        if (!TransferSessionManager.isTransferActive.value && !TransferForegroundService.isRunning.value) {
-            stopTransferForegroundService()
+        if (!TransferSessionManager.isTransferActive.value) {
             wifiDirectManager.unregister()
             PickerThumbnailCache.clearMemoryCache()
             TempFileCacheManager.closeSessionBlocking(getApplication())

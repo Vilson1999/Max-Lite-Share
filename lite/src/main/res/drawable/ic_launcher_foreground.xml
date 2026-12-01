@@ -196,7 +196,7 @@
             android:pathData="M 65.90,52.00 A 1.28,1.28 0 1 0 65.90,54.56 A 1.28,1.28 0 1 0 65.90,52.00 Z" />
     </group>
 
-    <!-- Curved double-headed crimson smile arrow -->
+    <!-- Curved double-headed crimson smile arrow outer glow & dark outline -->
     <path
         android:strokeColor="#30F01014"
         android:strokeWidth="6.46"
@@ -205,6 +205,45 @@
         android:strokeColor="#FF3D0606"
         android:strokeWidth="5.85"
         android:pathData="M 31.70,64.34 Q 53.32,88.14 74.94,64.34" />
+
+    <!-- Dark red LITE badge tab joined seamlessly into bottom middle center of arrow (xCenter=53.32) -->
+    <path
+        android:fillColor="#48280303"
+        android:pathData="M 46.46,77.12 L 60.18,77.12 A 3.34,3.34 0 0 1 63.52,80.46 L 63.52,81.40 A 3.34,3.34 0 0 1 60.18,84.74 L 46.46,84.74 A 3.34,3.34 0 0 1 43.12,81.40 L 43.12,80.46 A 3.34,3.34 0 0 1 46.46,77.12 Z" />
+    <path
+        android:strokeColor="#FF3D0606"
+        android:strokeWidth="1.65"
+        android:pathData="M 46.46,76.58 L 60.18,76.58 A 3.34,3.34 0 0 1 63.52,79.92 L 63.52,80.86 A 3.34,3.34 0 0 1 60.18,84.20 L 46.46,84.20 A 3.34,3.34 0 0 1 43.12,80.86 L 43.12,79.92 A 3.34,3.34 0 0 1 46.46,76.58 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="43.12"
+                android:startY="80.39"
+                android:endX="63.52"
+                android:endY="80.39"
+                android:type="linear">
+                <item android:color="#FF4C0507" android:offset="0.0" />
+                <item android:color="#FF820B0E" android:offset="0.5" />
+                <item android:color="#FF4C0507" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle Glass UI highlight across joined dark-red LITE badge -->
+    <path android:pathData="M 46.46,76.58 L 60.18,76.58 A 3.34,3.34 0 0 1 63.52,79.92 L 63.52,80.60 L 43.12,80.60 L 43.12,79.92 A 3.34,3.34 0 0 1 46.46,76.58 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="53.32"
+                android:startY="78.20"
+                android:endX="53.32"
+                android:endY="80.60"
+                android:type="linear">
+                <item android:color="#3AFFFFFF" android:offset="0.0" />
+                <item android:color="#08FFFFFF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inner bright crimson arrow body drawn over top junction of badge -->
     <path
         android:strokeWidth="4.22"
         android:pathData="M 31.70,64.34 Q 53.32,88.14 74.94,64.34">
@@ -252,50 +291,13 @@
         </aapt:attr>
     </path>
 
-    <!-- Label directly below center of arrow with arrow center color (#F21014) background -->
-    <path
-        android:fillColor="#50380505"
-        android:pathData="M 46.11,80.65 L 61.89,80.65 A 3.13,3.13 0 0 1 65.02,83.78 A 3.13,3.13 0 0 1 61.89,86.91 L 46.11,86.91 A 3.13,3.13 0 0 1 42.98,83.78 A 3.13,3.13 0 0 1 46.11,80.65 Z" />
-    <path
-        android:strokeColor="#FF7F0D0F"
-        android:strokeWidth="0.6"
-        android:pathData="M 46.11,80.11 L 61.89,80.11 A 3.13,3.13 0 0 1 65.02,83.24 A 3.13,3.13 0 0 1 61.89,86.37 L 46.11,86.37 A 3.13,3.13 0 0 1 42.98,83.24 A 3.13,3.13 0 0 1 46.11,80.11 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:startX="42.98"
-                android:startY="83.24"
-                android:endX="65.02"
-                android:endY="83.24"
-                android:type="linear">
-                <item android:color="#FFDC1215" android:offset="0.0" />
-                <item android:color="#FFF21014" android:offset="0.5" />
-                <item android:color="#FFDC1215" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Top-half Glass UI gloss on LITE badge -->
-    <path android:pathData="M 46.11,80.11 L 61.89,80.11 A 3.13,3.13 0 0 1 65.02,83.24 L 42.98,83.24 A 3.13,3.13 0 0 1 46.11,80.11 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:startX="54.00"
-                android:startY="80.11"
-                android:endX="54.00"
-                android:endY="83.24"
-                android:type="linear">
-                <item android:color="#5EFFFFFF" android:offset="0.0" />
-                <item android:color="#0CFFFFFF" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Bold crisp white LITE label centered at (54.0, 83.24) -->
+    <!-- Bold crisp white LITE label centered at (53.32, 81.27) -->
     <path
         android:strokeColor="#FFFFFFFF"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:strokeWidth="0.92"
-        android:pathData="M 48.0,81.54 L 48.0,84.94 L 50.2,84.94 M 51.7,81.54 L 51.7,84.94 M 53.2,81.54 L 56.1,81.54 M 54.65,81.54 L 54.65,84.94 M 59.9,81.54 L 57.5,81.54 L 57.5,84.94 L 59.9,84.94 M 57.5,83.24 L 59.5,83.24" />
+        android:strokeWidth="0.90"
+        android:pathData="M 47.42,79.65 L 47.42,82.90 L 49.52,82.90 M 50.92,79.65 L 50.92,82.90 M 52.32,79.65 L 55.12,79.65 M 53.72,79.65 L 53.72,82.90 M 59.22,79.65 L 56.72,79.65 L 56.72,82.90 L 59.22,82.90 M 56.72,81.27 L 58.72,81.27" />
 
     <!-- Subtle curved upper Glass UI lens sheen -->
     <path android:pathData="M 16,16 L 92,16 L 92,43 C 66,53 40,34 16,47 Z">

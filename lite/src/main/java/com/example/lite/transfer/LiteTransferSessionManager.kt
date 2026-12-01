@@ -1,6 +1,9 @@
 package com.example.lite.transfer
 
 import android.content.Context
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.PowerManager
 import com.example.lite.model.FileItem
 import com.example.lite.model.TransferDirection
 import com.example.lite.model.TransferStats
@@ -19,6 +22,8 @@ object LiteTransferSessionManager {
 
     private var activeEngine: FileTransferEngine? = null
     private var transferJob: Job? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     private val _transferFiles = MutableStateFlow<List<FileItem>>(emptyList())
     val transferFiles: StateFlow<List<FileItem>> = _transferFiles.asStateFlow()
@@ -80,7 +85,7 @@ object LiteTransferSessionManager {
         _isTransferActive.value = true
         _transferError.value = null
 
-        LiteTransferService.start(appContext)
+        acquireTransferLocks(appContext)
         onStarted()
 
         transferJob = sessionScope.launch {
@@ -101,7 +106,7 @@ object LiteTransferSessionManager {
                     _isTransferActive.value = false
                     _isTransferComplete.value = success
                     _transferError.value = errorMsg
-                    LiteTransferService.stop(appContext)
+                    releaseTransferLocks()
                     if (isAppInBackground) {
                         onTransferFinishedInBackground?.invoke()
                     }
@@ -125,7 +130,7 @@ object LiteTransferSessionManager {
         _isTransferActive.value = true
         _transferError.value = null
 
-        LiteTransferService.start(appContext)
+        acquireTransferLocks(appContext)
         onStarted()
 
         transferJob = sessionScope.launch {
@@ -145,7 +150,7 @@ object LiteTransferSessionManager {
                     _isTransferActive.value = false
                     _isTransferComplete.value = success
                     _transferError.value = errorMsg
-                    LiteTransferService.stop(appContext)
+                    releaseTransferLocks()
                     if (isAppInBackground) {
                         onTransferFinishedInBackground?.invoke()
                     }
@@ -158,15 +163,14 @@ object LiteTransferSessionManager {
         activeEngine?.cancelFile(fileId)
     }
 
-    fun cancelAllTransfers(context: Context) {
-        val appContext = context.applicationContext
+    fun cancelAllTransfers(@Suppress("UNUSED_PARAMETER") context: Context) {
         transferJob?.cancel()
         transferJob = null
         activeEngine?.stopTransfer()
         activeEngine = null
         _isTransferActive.value = false
         _isTransferComplete.value = false
-        LiteTransferService.stop(appContext)
+        releaseTransferLocks()
     }
 
     fun resetSessionState(context: Context) {
@@ -181,5 +185,56 @@ object LiteTransferSessionManager {
         transferJob = null
         activeEngine?.stopTransfer()
         return FileTransferEngine(appContext).also { activeEngine = it }
+    }
+
+    private fun acquireTransferLocks(context: Context) {
+        try {
+            if (wakeLock == null) {
+                val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                wakeLock = pm?.newWakeLock(
+                    PowerManager.PARTIAL_WAKE_LOCK,
+                    "MaxLite:TransferWakeLock"
+                )?.apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (wakeLock?.isHeld == false) {
+                wakeLock?.acquire(15 * 60 * 1000L)
+            }
+        } catch (_: Exception) {}
+
+        try {
+            if (wifiLock == null) {
+                val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    @Suppress("DEPRECATION")
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                wifiLock = wm?.createWifiLock(mode, "MaxLite:TransferWifiLock")?.apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (wifiLock?.isHeld == false) {
+                wifiLock?.acquire()
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun releaseTransferLocks() {
+        try {
+            if (wakeLock?.isHeld == true) {
+                wakeLock?.release()
+            }
+        } catch (_: Exception) {}
+        wakeLock = null
+
+        try {
+            if (wifiLock?.isHeld == true) {
+                wifiLock?.release()
+            }
+        } catch (_: Exception) {}
+        wifiLock = null
     }
 }

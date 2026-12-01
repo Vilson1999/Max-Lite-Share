@@ -25,13 +25,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,9 +42,6 @@ import com.example.lite.ui.components.LiteIcon
 import com.example.lite.ui.components.LiteSpinner
 import com.example.lite.ui.components.LiteText
 import com.example.lite.ui.components.UserAvatarCatalog
-import com.example.lite.ui.theme.DeepCyan
-import com.example.lite.ui.theme.DeepViolet
-import com.example.lite.ui.theme.ElectricBlue
 import com.example.lite.ui.theme.LiteTheme
 
 @Composable
@@ -60,198 +57,223 @@ fun HomeScreen(
     val colors = LiteTheme.colors
     val avatarRes = UserAvatarCatalog.getDrawableRes(userAvatarIndex)
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
+        Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .fillMaxWidth()
+                .widthIn(max = 520.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 560.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .weight(1f, fill = false)
+                    .heightIn(min = 48.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfaceVariant)
+                    .border(1.dp, colors.outline, CircleShape)
+                    .clickable(role = Role.Button, onClick = onProfileClick)
+                    .padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp)
+                    .testTag("user_name_chip"),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
+                Image(
+                    painter = painterResource(id = avatarRes),
+                    contentDescription = "User photo",
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .weight(1f, fill = false)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(colors.surfaceVariant)
-                        .border(1.dp, colors.outline, RoundedCornerShape(24.dp))
-                        .clickable { onProfileClick() }
-                        .padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp)
-                        .testTag("user_name_chip")
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painter = painterResource(id = avatarRes),
-                            contentDescription = "User photo",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .border(1.5.dp, colors.primary, CircleShape)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        LiteText(
-                            text = userName,
-                            style = LiteTheme.typography.titleMedium,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 180.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Row(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
+                        .size(32.dp)
                         .clip(CircleShape)
-                        .background(colors.primaryContainer)
-                        .border(1.dp, colors.primary.copy(alpha = 0.5f), CircleShape)
-                        .clickable(enabled = !isSharingApp) { onShareAppClick() }
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .testTag("share_app_button"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    val shareTint = colors.primary
-                    if (isSharingApp) {
-                        LiteSpinner(
-                            color = shareTint,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    } else {
-                        LiteIcon(
-                            imageVector = AppIcons.Share,
-                            contentDescription = "Share App APK",
-                            tint = shareTint,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    LiteText(
-                        text = "Share App",
-                        style = LiteTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = shareTint,
-                        maxLines = 1
-                    )
-                }
+                        .border(1.dp, colors.primary, CircleShape)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                LiteText(
+                    text = userName,
+                    style = LiteTheme.typography.titleSmall,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 170.dp)
+                )
             }
 
-            Box(
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                contentAlignment = Alignment.Center
+                    .heightIn(min = 48.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfaceVariant)
+                    .border(1.dp, colors.outline, CircleShape)
+                    .clickable(enabled = !isSharingApp, role = Role.Button, onClick = onShareAppClick)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .testTag("share_app_button"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = 520.dp)
-                        .padding(vertical = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterVertically)
-                ) {
-                    ClassicCircleActionButton(
-                        label = "SEND",
-                        icon = AppIcons.Send,
-                        gradientColors = listOf(Color(0xFF00B4D8), ElectricBlue, DeepCyan),
-                        ringColor = colors.primary,
-                        testTag = "send_button",
-                        onClick = onSendClick
+                if (isSharingApp) {
+                    LiteSpinner(
+                        color = colors.primary,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(16.dp)
                     )
-
-                    ClassicCircleActionButton(
-                        label = "RECEIVE",
-                        icon = AppIcons.FileDownload,
-                        gradientColors = listOf(colors.secondary, DeepViolet),
-                        ringColor = colors.secondary,
-                        testTag = "receive_button",
-                        onClick = onReceiveClick
+                } else {
+                    LiteIcon(
+                        imageVector = AppIcons.Share,
+                        contentDescription = "Share App APK",
+                        tint = colors.primary,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
+                LiteText(
+                    text = "Share",
+                    style = LiteTheme.typography.labelLarge,
+                    fontSize = 13.sp,
+                    color = colors.onSurface,
+                    maxLines = 1
+                )
             }
-
-            LiteText(
-                text = stringResource(R.string.developer_name),
-                style = LiteTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .padding(top = 8.dp)
-                    .testTag("home_developer_name_text")
-            )
         }
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .padding(vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                LiteText(
+                    text = stringResource(R.string.app_name),
+                    style = LiteTheme.typography.headlineMedium,
+                    color = colors.onBackground
+                )
+                LiteText(
+                    text = "Offline Wi-Fi Direct transfer",
+                    style = LiteTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                MinimalActionTile(
+                    title = "SEND",
+                    subtitle = "Pick files to share nearby",
+                    icon = AppIcons.Send,
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary,
+                    iconBgColor = colors.onPrimary.copy(alpha = 0.16f),
+                    borderColor = colors.primary,
+                    testTag = "send_button",
+                    onClick = onSendClick
+                )
+
+                MinimalActionTile(
+                    title = "RECEIVE",
+                    subtitle = "Wait for incoming files",
+                    icon = AppIcons.FileDownload,
+                    containerColor = colors.surfaceVariant,
+                    contentColor = colors.onSurface,
+                    iconBgColor = colors.secondaryContainer,
+                    iconTint = colors.secondary,
+                    borderColor = colors.outline,
+                    testTag = "receive_button",
+                    onClick = onReceiveClick
+                )
+            }
+        }
+
+        LiteText(
+            text = stringResource(R.string.developer_name),
+            style = LiteTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier
+                .padding(top = 6.dp)
+                .testTag("home_developer_name_text")
+        )
     }
 }
 
 @Composable
-private fun ClassicCircleActionButton(
-    label: String,
+private fun MinimalActionTile(
+    title: String,
+    subtitle: String,
     icon: ImageVector,
-    gradientColors: List<Color>,
-    ringColor: Color,
+    containerColor: Color,
+    contentColor: Color,
+    iconBgColor: Color,
+    iconTint: Color = contentColor,
+    borderColor: Color,
     testTag: String,
     onClick: () -> Unit
 ) {
-    Box(
+    val shape = RoundedCornerShape(16.dp)
+    Row(
         modifier = Modifier
-            .size(196.dp)
-            .clip(CircleShape)
-            .background(ringColor.copy(alpha = 0.08f))
-            .border(
-                width = 1.dp,
-                color = ringColor.copy(alpha = 0.32f),
-                shape = CircleShape
-            ),
-        contentAlignment = Alignment.Center
+            .fillMaxWidth()
+            .heightIn(min = 84.dp)
+            .clip(shape)
+            .background(containerColor)
+            .border(1.dp, borderColor, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 16.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(172.dp)
-                .clip(CircleShape)
-                .background(Brush.linearGradient(colors = gradientColors))
-                .border(
-                    width = 2.dp,
-                    color = Color.White.copy(alpha = 0.35f),
-                    shape = CircleShape
-                )
-                .clickable(onClick = onClick)
-                .testTag(testTag),
+                .size(48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(iconBgColor),
             contentAlignment = Alignment.Center
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                LiteIcon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = Color.White,
-                    modifier = Modifier.size(58.dp)
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                LiteText(
-                    text = label,
-                    style = LiteTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 2.sp,
-                    color = Color.White
-                )
-            }
+            LiteIcon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = iconTint,
+                modifier = Modifier.size(24.dp)
+            )
         }
+
+        Spacer(modifier = Modifier.width(16.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            LiteText(
+                text = title,
+                style = LiteTheme.typography.titleLarge,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                color = contentColor
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            LiteText(
+                text = subtitle,
+                style = LiteTheme.typography.bodyMedium,
+                color = contentColor.copy(alpha = 0.78f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        LiteIcon(
+            imageVector = AppIcons.ChevronRight,
+            contentDescription = null,
+            tint = contentColor.copy(alpha = 0.7f),
+            modifier = Modifier.size(20.dp)
+        )
     }
 }

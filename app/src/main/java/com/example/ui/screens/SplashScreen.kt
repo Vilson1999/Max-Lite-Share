@@ -45,14 +45,14 @@ fun SplashScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val iconScale = remember { Animatable(0.84f) }
-    val contentAlpha = remember { Animatable(0f) }
+    val iconScale = remember { Animatable(0.92f) }
+    val contentAlpha = remember { Animatable(0.92f) }
 
     LaunchedEffect(Unit) {
         launch {
             contentAlpha.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
             )
         }
         launch {
@@ -60,7 +60,7 @@ fun SplashScreen(
                 targetValue = 1f,
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMediumLow
+                    stiffness = Spring.StiffnessMedium
                 )
             )
         }

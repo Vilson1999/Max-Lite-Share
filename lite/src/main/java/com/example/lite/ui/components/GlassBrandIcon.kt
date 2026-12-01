@@ -95,62 +95,9 @@ fun GlassBrandIcon(
             detailDark = Color(0xFF083329)
         )
 
-        drawBrandSmileArrow(w = w, h = h)
+        drawBrandSmileArrowWithBadge(w = w, h = h)
 
-        val pillWidth = w * 0.32f
-        val pillHeight = h * 0.092f
-        val pillLeft = (w - pillWidth) * 0.5f
-        val pillTop = h * 0.882f
-        val pillRadius = CornerRadius(pillHeight * 0.5f, pillHeight * 0.5f)
-
-        drawRoundRect(
-            color = Color(0x50380505),
-            topLeft = Offset(pillLeft, pillTop + h * 0.008f),
-            size = Size(pillWidth, pillHeight),
-            cornerRadius = pillRadius
-        )
-        drawRoundRect(
-            brush = Brush.horizontalGradient(
-                colors = listOf(
-                    Color(0xFFDC1215),
-                    Color(0xFFF21014),
-                    Color(0xFFDC1215)
-                ),
-                startX = pillLeft,
-                endX = pillLeft + pillWidth
-            ),
-            topLeft = Offset(pillLeft, pillTop),
-            size = Size(pillWidth, pillHeight),
-            cornerRadius = pillRadius
-        )
-        val pillPath = Path().apply {
-            addRoundRect(
-                RoundRect(
-                    rect = Rect(pillLeft, pillTop, pillLeft + pillWidth, pillTop + pillHeight),
-                    cornerRadius = pillRadius
-                )
-            )
-        }
-        clipPath(pillPath) {
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(Color(0x5EFFFFFF), Color(0x0EFFFFFF)),
-                    startY = pillTop,
-                    endY = pillTop + pillHeight * 0.52f
-                ),
-                topLeft = Offset(pillLeft, pillTop),
-                size = Size(pillWidth, pillHeight * 0.52f)
-            )
-        }
-        drawRoundRect(
-            color = Color(0xFF7F0D0F),
-            topLeft = Offset(pillLeft, pillTop),
-            size = Size(pillWidth, pillHeight),
-            cornerRadius = pillRadius,
-            style = Stroke(width = (w * 0.01f).coerceAtLeast(1f))
-        )
-
-        val fontSizeSp = (pillHeight * 0.62f).toSp()
+        val fontSizeSp = (h * 0.056f).toSp()
         val measured = textMeasurer.measure(
             text = badgeLabel,
             style = TextStyle(
@@ -163,8 +110,8 @@ fun GlassBrandIcon(
         drawText(
             textLayoutResult = measured,
             topLeft = Offset(
-                x = pillLeft + (pillWidth - measured.size.width) * 0.5f,
-                y = pillTop + (pillHeight - measured.size.height) * 0.5f
+                x = w * 0.490f - measured.size.width * 0.5f,
+                y = h * 0.898f - measured.size.height * 0.5f
             )
         )
 
@@ -375,7 +322,7 @@ private fun DrawScope.drawBrandPhone(
     }
 }
 
-private fun DrawScope.drawBrandSmileArrow(w: Float, h: Float) {
+private fun DrawScope.drawBrandSmileArrowWithBadge(w: Float, h: Float) {
     val arcPath = Path().apply {
         moveTo(w * 0.172f, h * 0.652f)
         quadraticTo(w * 0.490f, h * 1.002f, w * 0.808f, h * 0.652f)
@@ -391,6 +338,61 @@ private fun DrawScope.drawBrandSmileArrow(w: Float, h: Float) {
         color = Color(0xFF3D0606),
         style = Stroke(width = w * 0.086f, cap = StrokeCap.Butt)
     )
+
+    // Dark red badge joined seamlessly into bottom middle center of arrow (xCenter = 0.490f)
+    val pillWidth = w * 0.30f
+    val pillHeight = h * 0.112f
+    val pillLeft = w * 0.490f - pillWidth * 0.5f
+    val pillTop = h * 0.832f
+    val pillCorner = CornerRadius(pillHeight * 0.44f, pillHeight * 0.44f)
+
+    drawRoundRect(
+        color = Color(0x48280303),
+        topLeft = Offset(pillLeft, pillTop + h * 0.008f),
+        size = Size(pillWidth, pillHeight),
+        cornerRadius = pillCorner
+    )
+    drawRoundRect(
+        color = Color(0xFF3D0606),
+        topLeft = Offset(pillLeft, pillTop),
+        size = Size(pillWidth, pillHeight),
+        cornerRadius = pillCorner,
+        style = Stroke(width = w * 0.024f)
+    )
+    drawRoundRect(
+        brush = Brush.horizontalGradient(
+            colors = listOf(
+                Color(0xFF4C0507),
+                Color(0xFF820B0E),
+                Color(0xFF4C0507)
+            ),
+            startX = pillLeft,
+            endX = pillLeft + pillWidth
+        ),
+        topLeft = Offset(pillLeft, pillTop),
+        size = Size(pillWidth, pillHeight),
+        cornerRadius = pillCorner
+    )
+    val pillPath = Path().apply {
+        addRoundRect(
+            RoundRect(
+                rect = Rect(pillLeft, pillTop, pillLeft + pillWidth, pillTop + pillHeight),
+                cornerRadius = pillCorner
+            )
+        )
+    }
+    clipPath(pillPath) {
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0x3AFFFFFF), Color(0x08FFFFFF)),
+                startY = h * 0.856f,
+                endY = pillTop + pillHeight * 0.56f
+            ),
+            topLeft = Offset(pillLeft, h * 0.856f),
+            size = Size(pillWidth, pillHeight * 0.35f)
+        )
+    }
+
     drawPath(
         path = arcPath,
         brush = Brush.horizontalGradient(

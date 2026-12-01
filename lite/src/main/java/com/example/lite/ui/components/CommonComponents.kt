@@ -3,12 +3,6 @@ package com.example.lite.ui.components
 import android.app.Activity
 import android.view.WindowManager
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -34,7 +28,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.lite.ui.theme.LiteTheme
 import kotlin.math.min
-import kotlin.math.sin
 
 @Composable
 fun KeepScreenOnEffect() {
@@ -131,12 +123,11 @@ fun LiteButton(
     disabledContainerColor: Color = LiteTheme.colors.surfaceVariant,
     disabledContentColor: Color = LiteTheme.colors.outlineVariant,
     borderColor: Color? = null,
-    cornerRadius: Dp = 14.dp,
+    cornerRadius: Dp = 12.dp,
     content: @Composable RowScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val bg = if (enabled) containerColor else disabledContainerColor
-    val fg = if (enabled) contentColor else disabledContentColor
     val boxModifier = modifier
         .heightIn(min = 48.dp)
         .clip(shape)
@@ -157,10 +148,9 @@ fun LiteButton(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            content()
-        }
+            horizontalArrangement = Arrangement.Center,
+            content = content
+        )
     }
 }
 
@@ -199,9 +189,7 @@ fun LiteProgressBar(
     modifier: Modifier = Modifier
 ) {
     val clamped = progress.coerceIn(0f, 1f)
-    Box(
-        modifier = modifier.background(trackColor)
-    ) {
+    Box(modifier = modifier.background(trackColor)) {
         if (clamped > 0f) {
             Box(
                 modifier = Modifier
@@ -219,21 +207,11 @@ fun LiteSpinner(
     modifier: Modifier = Modifier,
     strokeWidth: Dp = 2.dp
 ) {
-    val transition = rememberInfiniteTransition(label = "LiteSpinner")
-    val angle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "LiteSpinnerAngle"
-    )
     Canvas(modifier = modifier) {
         drawArc(
             color = color,
-            startAngle = angle,
-            sweepAngle = 260f,
+            startAngle = -90f,
+            sweepAngle = 250f,
             useCenter = false,
             style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
         )
@@ -248,14 +226,14 @@ fun LiteTextField(
     modifier: Modifier = Modifier
 ) {
     val colors = LiteTheme.colors
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
-            .heightIn(min = 52.dp)
+            .heightIn(min = 50.dp)
             .clip(shape)
             .background(colors.surfaceVariant)
             .border(1.dp, colors.outline, shape)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 13.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         if (value.isEmpty()) {
@@ -288,7 +266,7 @@ fun LiteDialog(
     dismissTestTag: String = "cancel_setting_button"
 ) {
     val colors = LiteTheme.colors
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(16.dp)
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -296,7 +274,7 @@ fun LiteDialog(
                 .clip(shape)
                 .background(colors.surfaceVariant)
                 .border(1.dp, colors.outline, shape)
-                .padding(20.dp)
+                .padding(18.dp)
         ) {
             LiteText(
                 text = title,
@@ -304,13 +282,13 @@ fun LiteDialog(
                 fontWeight = FontWeight.Bold,
                 color = colors.onSurface
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             LiteText(
                 text = message,
                 style = LiteTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant
             )
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
@@ -362,9 +340,9 @@ fun BackIconButton(
     Box(
         modifier = modifier
             .size(48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(colors.surfaceVariant)
-            .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
+            .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
             .clickable { onClick() }
             .testTag("top_bar_back_button"),
         contentAlignment = Alignment.Center
@@ -390,7 +368,7 @@ fun AppTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -436,7 +414,7 @@ fun PulseAnimation(
     modifier: Modifier = Modifier,
     pulseColor: Color = LiteTheme.colors.primary,
     @DrawableRes avatarDrawableRes: Int? = null,
-    avatarSize: Dp = 112.dp,
+    avatarSize: Dp = 76.dp,
     isActive: Boolean = true
 ) {
     val colors = LiteTheme.colors
@@ -446,36 +424,26 @@ fun PulseAnimation(
         contentAlignment = Alignment.Center
     ) {
         if (isActive) {
-            val transition = rememberInfiniteTransition(label = "PulseTransition")
-            val wavePhase by transition.animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 2200, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "PulseWavePhase"
-            )
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val center = Offset(size.width / 2f, size.height / 2f)
-                val maxRadius = min(size.width, size.height) / 2f - 8.dp.toPx()
-                if (maxRadius <= 0f) return@Canvas
-
-                val startRadius = if (avatarDrawableRes != null) {
-                    (avatarSize.toPx() / 2f).coerceAtMost(maxRadius * 0.72f)
-                } else {
-                    0f
-                }
-
-                for (i in 0 until 2) {
-                    val p = (wavePhase + i * 0.5f) % 1f
-                    val waveRadius = startRadius + (maxRadius - startRadius) * p
-                    val fade = sin(p * Math.PI).toFloat().coerceIn(0f, 1f)
+                val maxRadius = min(size.width, size.height) / 2f - 4.dp.toPx()
+                if (maxRadius > 0f) {
+                    val innerRing = if (avatarDrawableRes != null) {
+                        ((avatarSize.toPx() / 2f) + 8.dp.toPx()).coerceAtMost(maxRadius * 0.8f)
+                    } else {
+                        maxRadius * 0.55f
+                    }
                     drawCircle(
-                        color = pulseColor.copy(alpha = fade * 0.45f),
-                        radius = waveRadius,
+                        color = pulseColor.copy(alpha = 0.28f),
+                        radius = innerRing,
                         center = center,
-                        style = Stroke(width = 1.5.dp.toPx())
+                        style = Stroke(width = 1.dp.toPx())
+                    )
+                    drawCircle(
+                        color = pulseColor.copy(alpha = 0.14f),
+                        radius = maxRadius,
+                        center = center,
+                        style = Stroke(width = 1.dp.toPx())
                     )
                 }
             }
@@ -487,7 +455,7 @@ fun PulseAnimation(
                     .size(avatarSize)
                     .clip(CircleShape)
                     .background(colors.surface)
-                    .border(2.5.dp, pulseColor, CircleShape)
+                    .border(2.dp, pulseColor, CircleShape)
                     .testTag("radar_user_avatar"),
                 contentAlignment = Alignment.Center
             ) {
@@ -497,7 +465,7 @@ fun PulseAnimation(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(3.dp)
+                        .padding(2.dp)
                         .clip(CircleShape)
                 )
             }

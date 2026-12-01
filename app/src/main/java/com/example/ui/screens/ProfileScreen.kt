@@ -5,7 +5,6 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,7 +48,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -99,10 +97,6 @@ fun ProfileScreen(
     val colors = MaterialTheme.colorScheme
     val isMaterialUi = LocalUseMaterialDesignUi.current
     var selectedAvatarIndex by remember(initialAvatarIndex) { mutableIntStateOf(initialAvatarIndex) }
-
-    var materialFolderExpanded by remember { mutableStateOf(true) }
-    var themeFolderExpanded by remember { mutableStateOf(false) }
-    var storageFolderExpanded by remember { mutableStateOf(true) }
 
     val appVersionLabel = remember(context) {
         try {
@@ -299,7 +293,7 @@ fun ProfileScreen(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // Settings Folders
+                // Settings (direct cards, outside of folders)
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -311,16 +305,8 @@ fun ProfileScreen(
                         modifier = Modifier.padding(start = 4.dp)
                     )
 
-                    // Folder 1: Material Design (UI + Icon ON/OFF toggles; hidden on first launch)
                     if (!isFirstLaunch) {
-                        SettingFolderCard(
-                            title = "Material Design",
-                            summary = "UI: ${if (useMaterialUi) "On" else "Off"} • Icon: ${if (useMaterialIcons) "On" else "Off"}",
-                            icon = AppIcons.Style,
-                            expanded = materialFolderExpanded,
-                            folderTag = "setting_folder_material",
-                            onToggle = { materialFolderExpanded = !materialFolderExpanded }
-                        ) {
+                        SettingCard {
                             SettingToggleRow(
                                 title = "Material Design UI",
                                 subtitle = if (useMaterialUi) {
@@ -349,18 +335,26 @@ fun ProfileScreen(
                                 onCheckedChange = onUseMaterialIconsChange
                             )
                         }
-                    }
 
-                    // Folder 2: Theme (Me screen only)
-                    if (!isFirstLaunch) {
-                        SettingFolderCard(
-                            title = "Theme",
-                            summary = themeMode.label,
-                            icon = AppIcons.Palette,
-                            expanded = themeFolderExpanded,
-                            folderTag = "setting_folder_theme",
-                            onToggle = { themeFolderExpanded = !themeFolderExpanded }
-                        ) {
+                        SettingCard {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Palette,
+                                    contentDescription = "Theme",
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "Theme",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onSurface
+                                )
+                            }
+
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -426,22 +420,8 @@ fun ProfileScreen(
                                 }
                             }
                         }
-                    }
 
-                    // Folder 3: Storage Location (first launch) / Storage & Files (Me screen)
-                    SettingFolderCard(
-                        title = if (isFirstLaunch) "Storage Location" else "Storage & Files",
-                        summary = if (isFirstLaunch) {
-                            receiveLocationLabel
-                        } else {
-                            "${if (showHiddenFolders) "Hidden folder: On" else "Hidden folder: Off"} • $receiveLocationLabel"
-                        },
-                        icon = AppIcons.FolderOpen,
-                        expanded = storageFolderExpanded,
-                        folderTag = "setting_folder_storage",
-                        onToggle = { storageFolderExpanded = !storageFolderExpanded }
-                    ) {
-                        if (!isFirstLaunch) {
+                        SettingCard {
                             SettingToggleRow(
                                 title = "Show hidden folder",
                                 subtitle = if (showHiddenFolders) {
@@ -454,69 +434,87 @@ fun ProfileScreen(
                                 switchTag = "show_hidden_folder_switch",
                                 onCheckedChange = onShowHiddenFoldersChange
                             )
+                        }
+                    }
 
-                            HorizontalDivider(color = colors.outline.copy(alpha = 0.3f))
+                    SettingCard {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.FolderOpen,
+                                contentDescription = "Storage Location",
+                                tint = colors.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Storage Location",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onSurface
+                                )
+                                Text(
+                                    text = "Received files save to",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onSurfaceVariant
+                                )
+                            }
                         }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = "Received files save to",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant
-                            )
-                            Text(
-                                text = receiveLocationLabel,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onSurface,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("storage_location_label")
-                            )
+                        Text(
+                            text = receiveLocationLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("storage_location_label")
+                        )
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    onExternalModalLaunch()
+                                    storageTreeLauncher.launch(null)
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.primaryContainer,
+                                    contentColor = colors.onPrimaryContainer
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("choose_storage_location_button")
                             ) {
-                                Button(
-                                    onClick = {
-                                        onExternalModalLaunch()
-                                        storageTreeLauncher.launch(null)
-                                    },
+                                Text(
+                                    text = if (hasCustomReceiveLocation) "Change Location" else "Choose Location",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+
+                            if (hasCustomReceiveLocation) {
+                                OutlinedButton(
+                                    onClick = { onReceiveLocationSelected(null) },
                                     shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = colors.primaryContainer,
-                                        contentColor = colors.onPrimaryContainer
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = colors.onSurfaceVariant
                                     ),
                                     modifier = Modifier
-                                        .weight(1f)
                                         .heightIn(min = 48.dp)
-                                        .testTag("choose_storage_location_button")
+                                        .testTag("reset_storage_location_button")
                                 ) {
                                     Text(
-                                        text = if (hasCustomReceiveLocation) "Change Location" else "Choose Location",
+                                        text = "Default",
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold
                                     )
-                                }
-
-                                if (hasCustomReceiveLocation) {
-                                    OutlinedButton(
-                                        onClick = { onReceiveLocationSelected(null) },
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(
-                                            contentColor = colors.onSurfaceVariant
-                                        ),
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("reset_storage_location_button")
-                                    ) {
-                                        Text(
-                                            text = "Default",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
                                 }
                             }
                         }
@@ -703,13 +701,7 @@ private fun SettingToggleRow(
 }
 
 @Composable
-private fun SettingFolderCard(
-    title: String,
-    summary: String,
-    icon: ImageVector,
-    expanded: Boolean,
-    folderTag: String,
-    onToggle: () -> Unit,
+private fun SettingCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -727,74 +719,8 @@ private fun SettingFolderCard(
                     Modifier.border(1.dp, colors.outline, shape)
                 }
             )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clickable { onToggle() }
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-                .testTag(folderTag),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isMaterialUi) colors.primaryContainer else colors.primary.copy(alpha = 0.14f))
-                    .then(
-                        if (isMaterialUi) {
-                            Modifier
-                        } else {
-                            Modifier.border(1.dp, colors.primary.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
-                        }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = if (isMaterialUi) colors.onPrimaryContainer else colors.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.onSurface
-                )
-                Text(
-                    text = summary,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Icon(
-                imageVector = AppIcons.ChevronRight,
-                contentDescription = if (expanded) "Collapse $title" else "Expand $title",
-                tint = colors.onSurfaceVariant,
-                modifier = Modifier
-                    .size(20.dp)
-                    .rotate(if (expanded) 90f else 0f)
-            )
-        }
-
-        AnimatedVisibility(visible = expanded) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                content = content
-            )
-        }
-    }
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content
+    )
 }

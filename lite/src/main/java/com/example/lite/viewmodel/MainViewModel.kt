@@ -23,7 +23,6 @@ import com.example.lite.model.TransferStats
 import com.example.lite.model.TransferStatus
 import com.example.lite.p2p.BluetoothDiscoveryHelper
 import com.example.lite.p2p.WifiDirectManager
-import com.example.lite.transfer.LiteTransferService
 import com.example.lite.transfer.LiteTransferSessionManager
 import com.example.lite.ui.components.UserAvatarCatalog
 import kotlinx.coroutines.Job
@@ -117,21 +116,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         LiteTransferSessionManager.onTransferFinishedInBackground = {
             _connectingDeviceAddress.value = null
             stopBackgroundActivity()
-        }
-
-        var wasServiceRunning = false
-        viewModelScope.launch {
-            LiteTransferService.isRunning.collect { running ->
-                if (wasServiceRunning && !running) {
-                    if (LiteTransferSessionManager.isTransferActive.value) {
-                        cancelAllTransfers()
-                    }
-                    if (LiteTransferSessionManager.isAppInBackground) {
-                        stopBackgroundActivity()
-                    }
-                }
-                wasServiceRunning = running
-            }
         }
 
         viewModelScope.launch {
@@ -612,18 +596,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         LiteTransferSessionManager.isAppInBackground = false
         if (LiteTransferSessionManager.isTransferActive.value) {
             _currentScreen.value = AppScreen.TRANSFER
-        } else {
-            LiteTransferService.stop(getApplication())
         }
         wifiDirectManager.ensureRegistered()
     }
 
     fun onAppBackgrounded() {
         LiteTransferSessionManager.isAppInBackground = true
-        if (LiteTransferSessionManager.isTransferActive.value || LiteTransferService.isRunning.value) {
+        if (LiteTransferSessionManager.isTransferActive.value) {
             return
         }
-        LiteTransferService.stop(getApplication())
         resetToHome()
         wifiDirectManager.unregister()
     }
@@ -652,8 +633,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         LiteTransferSessionManager.onTransferStartedUi = null
         LiteTransferSessionManager.onTransferFinishedInBackground = null
         stopDiscoveryLoop()
-        if (!LiteTransferSessionManager.isTransferActive.value && !LiteTransferService.isRunning.value) {
-            LiteTransferService.stop(getApplication())
+        if (!LiteTransferSessionManager.isTransferActive.value) {
             wifiDirectManager.unregister()
         }
     }

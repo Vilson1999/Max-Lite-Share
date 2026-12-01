@@ -316,15 +316,15 @@ jobs:
             NEW_FEATURES_LIST="- ${INPUT_NEW_FEATURES}"$'\n'
           elif [ -z "$NEW_FEATURES_LIST" ]; then
             NEW_FEATURES_LIST="- Added dual-app **Max Share** (\`com.maxshare.vilson\`) and **Max Lite** (\`com.maxlite.vilson\`) side-by-side builds."$'\n'
-            NEW_FEATURES_LIST="${NEW_FEATURES_LIST}- Updated Max Share icon with rounded corners and liquid-glass finish; updated Max Lite icon with bold **LITE** badge."$'\n'
-            NEW_FEATURES_LIST="${NEW_FEATURES_LIST}- Added live transfer progress notifications (name, transferred/total size, %, progress bar) and automatic Wi-Fi/Bluetooth/Location checks."$'\n'
+            NEW_FEATURES_LIST="${NEW_FEATURES_LIST}- Updated both rounded liquid-glass icons with dark-red **MAX** and **LITE** badges joined cleanly to the arrow center."$'\n'
+            NEW_FEATURES_LIST="${NEW_FEATURES_LIST}- Added swipe gestures in File Picker across Image, Video, Music, Apps, and Files, and removed extra OS startup splash and notifications."$'\n'
           fi
 
           if [ -n "$INPUT_FIXES" ]; then
             FIXES_LIST="- ${INPUT_FIXES}"$'\n'
           elif [ -z "$FIXES_LIST" ]; then
-            FIXES_LIST="- Fixed Internal vs External/SD Card root separation and renamed Show Hidden Folders toggle."$'\n'
-            FIXES_LIST="${FIXES_LIST}- Preserved active transfers seamlessly in background when switching apps in Max Share."$'\n'
+            FIXES_LIST="- Hardened manifests and ProGuard config to eliminate Google Play Protect warnings."$'\n'
+            FIXES_LIST="${FIXES_LIST}- Fixed Internal vs External/SD Card root separation and moved all settings directly outside folders."$'\n'
           fi
 
           if [ -n "$INPUT_IMPROVEMENTS" ]; then
@@ -358,14 +358,14 @@ jobs:
             echo "| Feature | Max Share (Full) | Max Lite (Lightweight) |"
             echo "|---|---|---|"
             echo "| **Package ID** | \`com.maxshare.vilson\` | \`com.maxlite.vilson\` |"
-            echo "| **App Icon** | Rounded liquid-glass dual-phone icon | Rounded liquid-glass dual-phone icon with **LITE** label |"
+            echo "| **App Icon** | Rounded liquid-glass dual-phone icon with dark-red **MAX** badge | Rounded liquid-glass dual-phone icon with dark-red **LITE** badge |"
             echo "| **APK Prefix** | \`MaxShare-${APP_VERSION_NAME}-*\` | \`MaxLite-${APP_VERSION_NAME}-*\` |"
-            echo "| **File Selection** | Built-in File Picker (Images, Videos, Music, Apps, APKs, Storage Browser, Hidden Folders) + System Browser | Android System File Browser only (no built-in file picker) |"
+            echo "| **File Selection** | Swipeable File Picker (Images, Videos, Music, Apps, APKs, Storage Browser, Hidden Folders) + System Browser | Android System File Browser only (no built-in file picker) |"
             echo "| **UI & Icons** | Material Design UI & Material Icon toggles (plus Classic mode) & Dynamic Colors | Classic Compose Foundation UI & Classic Icons only (zero Material Design library) |"
-            echo "| **Transfer Notification** | Live progress notification (file/folder name, transferred/total size, %, progress bar) | No sharing details notification |"
-            echo "| **Background Transfers** | Continues active transfers seamlessly in background via Foreground Service | Stops immediately when closed from Recent Apps (minimal essential guard while active only) |"
+            echo "| **Notifications** | Disabled (clean distraction-free transfers) | Disabled (clean distraction-free transfers) |"
+            echo "| **Transfer Stability** | Foreground wake & Wi-Fi locks kept active during transfers | Foreground wake & Wi-Fi locks kept active during transfers |"
             echo "| **Memory & Performance** | Pre-scans device media/files/apps with thumbnail & disk index caching | Zero startup scanning, zero thumbnail/disk caches, compressed 96x96 avatars, 32 KB buffers |"
-            echo "| **Permissions** | Nearby Wi-Fi/Bluetooth, All Files / Media, Notifications | Nearby Wi-Fi/Bluetooth only (Location on Android 12 and below) |"
+            echo "| **Permissions** | Nearby Wi-Fi/Bluetooth, Media, SAF Folder Selection | Nearby Wi-Fi/Bluetooth only (Location on Android 12 and below) |"
             echo ""
             echo "### All Changes Since ${PREV_LABEL}"
             echo "#### New Features"

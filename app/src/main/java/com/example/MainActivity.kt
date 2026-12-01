@@ -66,7 +66,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.cache.TempFileCacheManager
 import com.example.model.AppScreen
 import com.example.model.AppThemeMode
-import com.example.picker.DeviceBrowser
 import com.example.picker.DeviceMediaScanner
 import com.example.picker.PickerThumbnailCache
 import com.example.ui.screens.FilePickerScreen
@@ -91,6 +90,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splashView ->
+                splashView.remove()
+            }
+        }
         enableEdgeToEdge()
 
         if (savedInstanceState == null) {
@@ -298,16 +302,6 @@ private fun getMissingCorePermissions(context: Context): Array<String> {
     }.toTypedArray()
 }
 
-private fun getPermissionsToRequest(context: Context): Array<String> {
-    val missing = getMissingCorePermissions(context).toMutableList()
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-    ) {
-        missing.add(Manifest.permission.POST_NOTIFICATIONS)
-    }
-    return missing.toTypedArray()
-}
-
 private fun hasAllPermissions(context: Context): Boolean {
     return getMissingCorePermissions(context).isEmpty()
 }
@@ -364,8 +358,6 @@ fun MainAppContent(
     var permissionPromptMode by remember { mutableStateOf<PermissionPromptMode?>(null) }
     var dismissedSettingsOnScreen by remember { mutableStateOf<AppScreen?>(null) }
     var promptedPermissionsOnScreen by remember { mutableStateOf<AppScreen?>(null) }
-    var hasPromptedAllFilesOnStart by remember { mutableStateOf(false) }
-    var showStartupAllFilesDialog by remember { mutableStateOf(false) }
     var showSplash by rememberSaveable { mutableStateOf(true) }
 
     val shouldShowSplash = showSplash &&
@@ -418,59 +410,6 @@ fun MainAppContent(
                 }
             } else if (dismissedSettingsOnScreen != currentScreen) {
                 missingSetting = missing
-            }
-        }
-    }
-
-    val startupAllFilesSettingsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) {
-        awaitingExternalModal = false
-        if (DeviceBrowser.hasAllFilesAccess(context)) {
-            viewModel.refreshMediaPermissionAndLoad(forceRefresh = true)
-        }
-    }
-
-    val startupLegacyStorageLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) {
-        awaitingExternalModal = false
-        if (DeviceBrowser.hasAllFilesAccess(context)) {
-            viewModel.refreshMediaPermissionAndLoad(forceRefresh = true)
-        }
-    }
-
-    fun launchAllFilesPermissionAtStart() {
-        awaitingExternalModal = true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val appIntent = Intent(
-                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                Uri.fromParts("package", context.packageName, null)
-            )
-            val launched = try {
-                startupAllFilesSettingsLauncher.launch(appIntent)
-                true
-            } catch (_: Exception) {
-                false
-            }
-            if (!launched) {
-                try {
-                    startupAllFilesSettingsLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-                } catch (_: Exception) {
-                    awaitingExternalModal = false
-                }
-            }
-        } else {
-            startupLegacyStorageLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
-        }
-    }
-
-    // Ask for All Files permission at app start if not yet granted (after splash dismisses)
-    LaunchedEffect(currentScreen, shouldShowSplash) {
-        if (!shouldShowSplash && currentScreen == AppScreen.HOME && !hasPromptedAllFilesOnStart) {
-            hasPromptedAllFilesOnStart = true
-            if (!DeviceBrowser.hasAllFilesAccess(context)) {
-                showStartupAllFilesDialog = true
             }
         }
     }
@@ -592,7 +531,7 @@ fun MainAppContent(
             proceedWithChecks(action)
         } else {
             pendingAction = action
-            val toRequest = getPermissionsToRequest(context)
+            val toRequest = getMissingCorePermissions(context)
             if (toRequest.isNotEmpty()) {
                 awaitingExternalModal = true
                 permissionLauncher.launch(toRequest)
@@ -628,7 +567,7 @@ fun MainAppContent(
         if (!hasAllPermissions(context)) {
             if (promptedPermissionsOnScreen != currentScreen) {
                 promptedPermissionsOnScreen = currentScreen
-                val toRequest = getPermissionsToRequest(context)
+                val toRequest = getMissingCorePermissions(context)
                 if (toRequest.isNotEmpty()) {
                     awaitingExternalModal = true
                     permissionLauncher.launch(toRequest)
@@ -757,7 +696,7 @@ fun MainAppContent(
                     onClick = {
                         permissionPromptMode = null
                         if (mode == PermissionPromptMode.RATIONALE) {
-                            val toRequest = getPermissionsToRequest(context)
+                            val toRequest = getMissingCorePermissions(context)
                             if (toRequest.isNotEmpty()) {
                                 awaitingExternalModal = true
                                 permissionLauncher.launch(toRequest)
@@ -845,46 +784,6 @@ fun MainAppContent(
                     modifier = Modifier.testTag("cancel_setting_button")
                 ) {
                     Text("CANCEL", color = colors.onSurfaceVariant)
-                }
-            },
-            containerColor = colors.surfaceVariant
-        )
-    }
-
-    if (showStartupAllFilesDialog) {
-        val colors = MaterialTheme.colorScheme
-        AlertDialog(
-            onDismissRequest = { showStartupAllFilesDialog = false },
-            title = {
-                Text(
-                    text = "Allow All Files Access",
-                    color = colors.onSurface,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    text = "Max Share needs All Files permission to browse and share videos, music, APKs, and all file types from internal and external storage.",
-                    color = colors.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showStartupAllFilesDialog = false
-                        launchAllFilesPermissionAtStart()
-                    },
-                    modifier = Modifier.testTag("startup_all_files_allow_button")
-                ) {
-                    Text("ALLOW", color = colors.primary, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showStartupAllFilesDialog = false },
-                    modifier = Modifier.testTag("startup_all_files_later_button")
-                ) {
-                    Text("LATER", color = colors.onSurfaceVariant)
                 }
             },
             containerColor = colors.surfaceVariant

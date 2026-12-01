@@ -154,22 +154,10 @@ fun FilesBrowserSection(
     fun launchAllFilesPermission() {
         onExternalPermissionLaunch()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val appIntent = Intent(
-                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                Uri.fromParts("package", context.packageName, null)
-            )
-            val launched = try {
-                allFilesSettingsLauncher.launch(appIntent)
-                true
+            try {
+                safVolumeLauncher.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE))
             } catch (_: Exception) {
-                false
-            }
-            if (!launched) {
-                try {
-                    allFilesSettingsLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-                } catch (_: Exception) {
-                    Toast.makeText(context, "Unable to open All Files Access settings", Toast.LENGTH_SHORT).show()
-                }
+                Toast.makeText(context, "Unable to open folder picker", Toast.LENGTH_SHORT).show()
             }
         } else {
             legacyStoragePermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
@@ -336,7 +324,7 @@ fun FilesBrowserSection(
             }
         }
 
-        if (!hasAllFilesAccess) {
+        if (!hasAllFilesAccess && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -351,7 +339,7 @@ fun FilesBrowserSection(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Allow All Files Permission",
+                        text = "Allow Storage Permission",
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.onSurface,
                         maxLines = 1,
@@ -379,6 +367,54 @@ fun FilesBrowserSection(
                 ) {
                     Text(
                         text = "Allow",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && sessionTreeUris.isEmpty() && extraExternalRoots.isEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.primaryContainer.copy(alpha = 0.45f))
+                    .border(1.dp, colors.primary.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .testTag("all_files_permission_banner"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Add Folder or External Drive",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Select any folder, SD card, or USB drive to browse",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Button(
+                    onClick = { launchAllFilesPermission() },
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("grant_all_files_button")
+                ) {
+                    Text(
+                        text = "Select",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
