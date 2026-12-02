@@ -31,7 +31,7 @@
 | **UI & Icons** | Material Design UI & Material Icon toggles (plus Classic mode) & Dynamic Colors | Classic Compose Foundation UI & Classic Icons only (zero Material Design library) |
 | **Notifications** | Disabled (distraction-free transfers) | Disabled (distraction-free transfers) |
 | **Transfer Stability** | Foreground wake & Wi-Fi locks kept active during transfers | Foreground wake & Wi-Fi locks kept active during transfers |
-| **Memory & Optimization** | Pre-scans device media/files/apps with thumbnail & disk index caching | Zero startup scanning, zero thumbnail/disk caches, compressed 96x96 avatars, 32 KB buffers |
+| **Memory & Optimization** | Pre-scans device media/files/apps with thumbnail & disk index caching | Zero startup scanning, zero thumbnail/disk caches, single DJ Panda default avatar, 32 KB buffers |
 | **Cross-App Sharing** | Sends & receives directly with Max Share and Max Lite | Sends & receives directly with Max Share and Max Lite |
 
 ## Key Features

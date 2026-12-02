@@ -21,11 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.lite.ui.components.AppIcons
 import com.example.lite.ui.components.AppTopBar
-import com.example.lite.ui.components.LiteIcon
 import com.example.lite.ui.components.LiteText
 import com.example.lite.ui.components.PulseAnimation
 import com.example.lite.ui.components.UserAvatarCatalog
@@ -60,61 +59,36 @@ fun ReceiveScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colors.surfaceVariant)
-                        .border(1.dp, colors.outline, RoundedCornerShape(16.dp))
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(top = 4.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.secondary.copy(alpha = 0.16f))
+                            .border(1.dp, colors.secondary.copy(alpha = 0.45f), CircleShape)
+                            .padding(horizontal = 18.dp, vertical = 9.dp)
+                            .testTag("receive_device_name_pill"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
                         Box(
                             modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(colors.secondary.copy(alpha = 0.16f))
-                                .border(1.dp, colors.secondary.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            LiteIcon(
-                                imageVector = AppIcons.FileDownload,
-                                contentDescription = null,
-                                tint = colors.secondary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(14.dp))
-
-                        Column {
-                            LiteText(
-                                text = "VISIBLE AS",
-                                style = LiteTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            LiteText(
-                                text = userName.ifBlank { "Max Lite User" },
-                                style = LiteTheme.typography.titleMedium,
-                                color = colors.onSurface,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colors.tertiary.copy(alpha = 0.16f))
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(colors.tertiary)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         LiteText(
-                            text = "ACTIVE",
-                            style = LiteTheme.typography.labelSmall,
-                            color = colors.tertiary
+                            text = userName.ifBlank { "Max Lite User" },
+                            style = LiteTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

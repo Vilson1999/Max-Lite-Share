@@ -16,7 +16,6 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.lite.model.AppScreen
-import com.example.lite.model.AppThemeMode
 import com.example.lite.model.FileItem
 import com.example.lite.model.TransferDirection
 import com.example.lite.model.TransferStats
@@ -88,11 +87,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _userAvatarIndex = MutableStateFlow(UserAvatarCatalog.DEFAULT_AVATAR_INDEX)
     val userAvatarIndex: StateFlow<Int> = _userAvatarIndex.asStateFlow()
 
-    private val _themeMode = MutableStateFlow(
-        AppThemeMode.fromKey(prefs.getString("app_theme_mode", AppThemeMode.DEFAULT.key))
-    )
-    val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
-
     private val _receiveLocationUri = MutableStateFlow(
         prefs.getString("receive_tree_uri", null)?.takeIf { it.isNotBlank() }
     )
@@ -150,11 +144,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openProfile() {
         LiteTransferSessionManager.clearError()
         _currentScreen.value = AppScreen.PROFILE
-    }
-
-    fun updateThemeMode(mode: AppThemeMode) {
-        _themeMode.value = mode
-        prefs.edit().putString("app_theme_mode", mode.key).apply()
     }
 
     fun updateReceiveLocation(context: Context, treeUri: Uri?) {

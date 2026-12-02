@@ -61,7 +61,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lite.model.AppScreen
-import com.example.lite.model.AppThemeMode
 import com.example.lite.transfer.AppApkSharer
 import com.example.lite.ui.components.KeepScreenOnEffect
 import com.example.lite.ui.components.LiteDialog
@@ -98,13 +97,7 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
-            val systemDark = isSystemInDarkTheme()
-            val darkTheme = when (themeMode) {
-                AppThemeMode.DEFAULT -> systemDark
-                AppThemeMode.DARK -> true
-                AppThemeMode.LIGHT -> false
-            }
+            val darkTheme = isSystemInDarkTheme()
             val pendingSharedUris by incomingSharedUris.collectAsStateWithLifecycle()
 
             DisposableEffect(darkTheme) {
@@ -317,7 +310,6 @@ fun MainAppContent(
     val isProfileCompleted by viewModel.isProfileCompleted.collectAsStateWithLifecycle()
     val currentScreen by viewModel.currentScreen.collectAsStateWithLifecycle()
     val connectingDeviceAddress by viewModel.connectingDeviceAddress.collectAsStateWithLifecycle()
-    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val receiveLocationUri by viewModel.receiveLocationUri.collectAsStateWithLifecycle()
     val receiveLocationLabel by viewModel.receiveLocationLabel.collectAsStateWithLifecycle()
 
@@ -712,12 +704,9 @@ fun MainAppContent(
                 }
                 ProfileScreen(
                     initialName = userName,
-                    initialAvatarIndex = userAvatarIndex,
                     isFirstLaunch = !isProfileCompleted,
-                    themeMode = themeMode,
                     receiveLocationLabel = receiveLocationLabel,
                     hasCustomReceiveLocation = !receiveLocationUri.isNullOrBlank(),
-                    onThemeModeSelect = { mode -> viewModel.updateThemeMode(mode) },
                     onReceiveLocationSelected = { treeUri ->
                         viewModel.updateReceiveLocation(context, treeUri)
                     },

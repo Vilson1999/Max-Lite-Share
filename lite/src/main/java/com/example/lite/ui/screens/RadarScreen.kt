@@ -249,9 +249,9 @@ private fun DeviceItemCard(
                     .border(1.5.dp, colors.primary.copy(alpha = 0.55f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                if (avatarIndex != null) {
+                if (avatarIndex == UserAvatarCatalog.DEFAULT_AVATAR_INDEX) {
                     Image(
-                        painter = painterResource(id = UserAvatarCatalog.getDrawableRes(avatarIndex)),
+                        painter = painterResource(id = UserAvatarCatalog.defaultAvatar.drawableRes),
                         contentDescription = displayName,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
