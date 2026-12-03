@@ -18,8 +18,6 @@ android {
     versionCode = appVersionCodeProp ?: 12
     versionName = appVersionNameProp ?: "1.0.12"
 
-    resourceConfigurations += listOf("en")
-
     if (!isSplitApk) {
       ndk {
         abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a"))
@@ -108,10 +106,16 @@ android {
         "META-INF/INDEX.LIST",
         "META-INF/*.txt",
         "META-INF/com.android.tools/**",
+        "META-INF/native-image/**",
+        "META-INF/proguard/**",
+        "META-INF/maven/**",
         "**/*.proto",
         "kotlin/**"
       )
     }
+  }
+  androidResources {
+    localeFilters += listOf("en")
   }
   dependenciesInfo {
     includeInApk = false

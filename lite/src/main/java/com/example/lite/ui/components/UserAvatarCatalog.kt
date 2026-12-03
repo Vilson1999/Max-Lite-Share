@@ -5,7 +5,7 @@ import com.example.lite.R
 
 data class UserAvatarOption(
     val index: Int,
-    @DrawableRes val drawableRes: Int,
+    @param:DrawableRes val drawableRes: Int,
     val label: String
 )
 

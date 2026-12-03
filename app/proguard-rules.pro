@@ -52,3 +52,6 @@
     public static void beginAsyncSection(java.lang.String, int);
     public static void endAsyncSection(java.lang.String, int);
 }
+
+# Normalize source file attributes in R8 output to reduce release DEX size.
+-renamesourcefileattribute SourceFile

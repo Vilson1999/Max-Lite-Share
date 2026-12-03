@@ -19,7 +19,6 @@ android {
     versionName = appVersionNameProp ?: "1.0.12"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    resourceConfigurations += listOf("en")
 
     if (!isSplitApk) {
       ndk {
@@ -115,10 +114,16 @@ android {
         "META-INF/INDEX.LIST",
         "META-INF/*.txt",
         "META-INF/com.android.tools/**",
+        "META-INF/native-image/**",
+        "META-INF/proguard/**",
+        "META-INF/maven/**",
         "**/*.proto",
         "kotlin/**"
       )
     }
+  }
+  androidResources {
+    localeFilters += listOf("en")
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
