@@ -219,9 +219,10 @@ class FileTransferEngine(private val context: Context) {
             outputStream.writeByte(SYNC_START_TRANSFER)
             outputStream.flush()
 
+            val transferStartMs = System.currentTimeMillis()
             onTransferStarted(
                 mutableFiles.toList(),
-                calculateStats(totalBytes, 0L, 0L, maxProgress = 0.99f)
+                calculateStats(totalBytes, 0L, 0L, maxProgress = 0.99f, startedAtMs = transferStartMs)
             )
 
             val buffer = ByteArray(CHUNK_SIZE)
@@ -237,7 +238,7 @@ class FileTransferEngine(private val context: Context) {
                     mutableFiles[i] = currentFile.copy(status = TransferStatus.CANCELLED)
                     onProgress(
                         mutableFiles.toList(),
-                        calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f)
+                        calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f, startedAtMs = transferStartMs)
                     )
                     continue
                 }
@@ -258,7 +259,7 @@ class FileTransferEngine(private val context: Context) {
                     mutableFiles[i] = currentFile.copy(status = TransferStatus.FAILED)
                     onProgress(
                         mutableFiles.toList(),
-                        calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f)
+                        calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f, startedAtMs = transferStartMs)
                     )
                     continue
                 }
@@ -269,7 +270,7 @@ class FileTransferEngine(private val context: Context) {
                 mutableFiles[i] = currentFile.copy(status = TransferStatus.TRANSFERRING)
                 onProgress(
                     mutableFiles.toList(),
-                    calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f)
+                    calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f, startedAtMs = transferStartMs)
                 )
 
                 var fileTransferred = 0L
@@ -315,7 +316,7 @@ class FileTransferEngine(private val context: Context) {
                             )
                             onProgress(
                                 mutableFiles.toList(),
-                                calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f)
+                                calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f, startedAtMs = transferStartMs)
                             )
                         }
                     }
@@ -339,7 +340,7 @@ class FileTransferEngine(private val context: Context) {
                 if (i < mutableFiles.lastIndex) {
                     onProgress(
                         mutableFiles.toList(),
-                        calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f)
+                        calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f, startedAtMs = transferStartMs)
                     )
                 }
             }
@@ -348,7 +349,7 @@ class FileTransferEngine(private val context: Context) {
             inputStream.readByte()
             onProgress(
                 mutableFiles.toList(),
-                calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 1.0f)
+                calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 1.0f, startedAtMs = transferStartMs)
             )
             onComplete(true, null)
 
@@ -428,9 +429,10 @@ class FileTransferEngine(private val context: Context) {
                 throw IllegalStateException("Transfer handshake failed")
             }
 
+            val transferStartMs = System.currentTimeMillis()
             onTransferStarted(
                 mutableFiles.toList(),
-                calculateStats(totalBytes, 0L, 0L, maxProgress = 0.99f)
+                calculateStats(totalBytes, 0L, 0L, maxProgress = 0.99f, startedAtMs = transferStartMs)
             )
 
             val buffer = ByteArray(CHUNK_SIZE)
@@ -448,7 +450,7 @@ class FileTransferEngine(private val context: Context) {
                     if (i < mutableFiles.lastIndex) {
                         onProgress(
                             mutableFiles.toList(),
-                            calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f)
+                            calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f, startedAtMs = transferStartMs)
                         )
                     }
                     continue
@@ -457,7 +459,7 @@ class FileTransferEngine(private val context: Context) {
                 mutableFiles[i] = file.copy(status = TransferStatus.TRANSFERRING)
                 onProgress(
                     mutableFiles.toList(),
-                    calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f)
+                    calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f, startedAtMs = transferStartMs)
                 )
 
                 val destination = createDestination(file.name, file.mimeType, file.relativeFolder)
@@ -502,7 +504,7 @@ class FileTransferEngine(private val context: Context) {
                                 )
                                 onProgress(
                                     mutableFiles.toList(),
-                                    calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f)
+                                    calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f, startedAtMs = transferStartMs)
                                 )
                             }
                         }
@@ -523,7 +525,7 @@ class FileTransferEngine(private val context: Context) {
                 if (i < mutableFiles.lastIndex) {
                     onProgress(
                         mutableFiles.toList(),
-                        calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f)
+                        calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f, startedAtMs = transferStartMs)
                     )
                 }
             }
@@ -533,7 +535,7 @@ class FileTransferEngine(private val context: Context) {
             outputStream.flush()
             onProgress(
                 mutableFiles.toList(),
-                calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 1.0f)
+                calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 1.0f, startedAtMs = transferStartMs)
             )
             onComplete(true, null)
 
@@ -788,7 +790,8 @@ class FileTransferEngine(private val context: Context) {
         totalBytes: Long,
         transferredBytes: Long,
         speed: Long,
-        maxProgress: Float = 1.0f
+        maxProgress: Float = 1.0f,
+        startedAtMs: Long = 0L
     ): TransferStats {
         val effectiveTotal = totalBytes.coerceAtLeast(transferredBytes)
         val safeTransferred = transferredBytes.coerceAtMost(effectiveTotal)
@@ -796,12 +799,19 @@ class FileTransferEngine(private val context: Context) {
         val progress = rawProgress.coerceAtMost(maxProgress)
         val remainingBytes = (effectiveTotal - safeTransferred).coerceAtLeast(0)
         val remainingSeconds = if (speed > 0) remainingBytes / speed else 0L
+        val elapsedMs = if (startedAtMs > 0L) (System.currentTimeMillis() - startedAtMs).coerceAtLeast(0L) else 0L
+        val elapsedSeconds = if (maxProgress >= 1.0f && effectiveTotal > 0L) {
+            ((elapsedMs + 500L) / 1000L).coerceAtLeast(1L)
+        } else {
+            elapsedMs / 1000L
+        }
 
         return TransferStats(
             totalBytes = effectiveTotal,
             transferredBytes = safeTransferred,
             speedBytesPerSec = speed,
             remainingSeconds = remainingSeconds,
+            elapsedSeconds = elapsedSeconds,
             overallProgress = progress
         )
     }

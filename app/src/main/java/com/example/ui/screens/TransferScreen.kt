@@ -1,18 +1,21 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -84,7 +87,37 @@ fun TransferScreen(
                     "Receiving Files"
                 },
                 subtitle = "${files.count { it.status == TransferStatus.COMPLETED }} / ${files.size} COMPLETED",
-                onBackClick = if (isComplete) onDone else onCancelAll
+                onBackClick = if (isComplete) onDone else onCancelAll,
+                actions = if (!isComplete) {
+                    {
+                        Row(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(CircleShape)
+                                .background(colors.surfaceVariant)
+                                .border(1.dp, colors.error.copy(alpha = 0.55f), CircleShape)
+                                .clickable { onCancelAll() }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .testTag("cancel_all_button"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Close,
+                                contentDescription = "Cancel all",
+                                tint = colors.error,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Cancel all",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.error,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                } else null
             )
 
             // Hero Progress Dashboard Card
@@ -147,23 +180,33 @@ fun TransferScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     MetricTile(
-                        label = "TIME LEFT",
-                        value = if (isComplete) "00:00" else stats.formattedRemainingTime,
-                        modifier = Modifier.weight(1f)
+                        label = if (isComplete) "DURATION" else "TIME LEFT",
+                        value = if (isComplete) stats.formattedElapsedTime else stats.formattedRemainingTime,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .testTag("transfer_time_tile")
                     )
-                    MetricTile(
-                        label = "TRANSFERRED",
-                        value = stats.formattedSizeProgress,
-                        modifier = Modifier.weight(1.35f)
+                    SizeMetricTile(
+                        transferred = stats.formattedTransferred,
+                        total = stats.formattedTotal,
+                        modifier = Modifier
+                            .weight(1.35f)
+                            .fillMaxHeight()
+                            .testTag("transfer_size_tile")
                     )
                     MetricTile(
                         label = "SPEED",
                         value = if (isComplete) "0 B/s" else stats.formattedSpeed,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
                     )
                 }
             }
@@ -188,7 +231,7 @@ fun TransferScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 12.dp)
+                contentPadding = PaddingValues(bottom = if (isComplete) 12.dp else 20.dp)
             ) {
                 items(files, key = { it.id }) { file ->
                     TransferFileItem(
@@ -199,12 +242,12 @@ fun TransferScreen(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
-            ) {
-                if (isComplete) {
+            if (isComplete) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                ) {
                     Button(
                         onClick = onDone,
                         modifier = Modifier
@@ -222,35 +265,6 @@ fun TransferScreen(
                             style = MaterialTheme.typography.labelLarge,
                             letterSpacing = 1.sp
                         )
-                    }
-                } else {
-                    Button(
-                        onClick = onCancelAll,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .testTag("cancel_all_button"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.surfaceVariant,
-                            contentColor = colors.error
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, colors.error.copy(alpha = 0.5f))
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = AppIcons.Close,
-                                contentDescription = null,
-                                tint = colors.error,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "CANCEL ALL",
-                                style = MaterialTheme.typography.labelLarge,
-                                letterSpacing = 1.sp
-                            )
-                        }
                     }
                 }
             }
@@ -272,7 +286,8 @@ private fun MetricTile(
             .background(colors.background.copy(alpha = 0.6f))
             .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
             .padding(horizontal = 8.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         Text(
             text = value,
@@ -288,6 +303,43 @@ private fun MetricTile(
             style = MaterialTheme.typography.labelSmall,
             fontSize = 9.sp,
             color = colors.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun SizeMetricTile(
+    transferred: String,
+    total: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.background.copy(alpha = 0.6f))
+            .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = transferred,
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = total,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
         )
     }

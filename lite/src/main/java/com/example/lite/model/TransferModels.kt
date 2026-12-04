@@ -48,16 +48,26 @@ data class TransferStats(
     val transferredBytes: Long = 0L,
     val speedBytesPerSec: Long = 0L,
     val remainingSeconds: Long = 0L,
+    val elapsedSeconds: Long = 0L,
     val overallProgress: Float = 0f
 ) {
     val formattedSpeed: String
         get() = "${formatBytes(speedBytesPerSec)}/s"
+
+    val formattedTransferred: String
+        get() = formatBytes(transferredBytes)
+
+    val formattedTotal: String
+        get() = formatBytes(totalBytes)
 
     val formattedSizeProgress: String
         get() = "${formatBytes(transferredBytes)} / ${formatBytes(totalBytes)}"
 
     val formattedRemainingTime: String
         get() = formatSeconds(remainingSeconds)
+
+    val formattedElapsedTime: String
+        get() = formatSeconds(elapsedSeconds)
 }
 
 fun formatBytes(bytes: Long): String {

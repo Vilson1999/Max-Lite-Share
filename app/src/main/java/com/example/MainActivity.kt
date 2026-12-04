@@ -69,6 +69,7 @@ import com.example.model.AppThemeMode
 import com.example.picker.DeviceMediaScanner
 import com.example.picker.PickerThumbnailCache
 import com.example.ui.screens.FilePickerScreen
+import com.example.ui.screens.getMediaScanPermissions
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.RadarScreen
@@ -306,6 +307,25 @@ private fun hasAllPermissions(context: Context): Boolean {
     return getMissingCorePermissions(context).isEmpty()
 }
 
+private fun getMissingMediaPermissions(context: Context): Array<String> {
+    return if (DeviceMediaScanner.hasAnyMediaReadPermission(context)) {
+        emptyArray()
+    } else {
+        getMediaScanPermissions()
+    }
+}
+
+private fun getMissingFilePickerPermissions(context: Context): Array<String> {
+    return (getMissingCorePermissions(context).toList() +
+        getMissingMediaPermissions(context).toList())
+        .distinct()
+        .toTypedArray()
+}
+
+private fun hasAllFilePickerPermissions(context: Context): Boolean {
+    return getMissingFilePickerPermissions(context).isEmpty()
+}
+
 @Composable
 fun MainAppContent(
     viewModel: MainViewModel,
@@ -376,6 +396,8 @@ fun MainAppContent(
 
     val isSharingOrReceiveScreen = currentScreen == AppScreen.RADAR ||
         currentScreen == AppScreen.RECEIVE
+    val isFilePickerScreen = currentScreen == AppScreen.FILE_PICKER
+    val isPermissionAndSettingScreen = isSharingOrReceiveScreen || isFilePickerScreen
 
     val proceedWithChecks: (() -> Unit) -> Unit = remember(context) {
         { action ->
@@ -402,11 +424,16 @@ fun MainAppContent(
             } else {
                 missingSetting = missing
             }
-        } else if (isSharingOrReceiveScreen && hasAllPermissions(context)) {
+        } else if (isPermissionAndSettingScreen &&
+            permissionPromptMode == null &&
+            if (isFilePickerScreen) hasAllFilePickerPermissions(context) else hasAllPermissions(context)
+        ) {
             if (missing == null) {
                 if (missingSetting != null) {
                     missingSetting = null
-                    viewModel.restartDiscoveryIfNeeded()
+                    if (isSharingOrReceiveScreen) {
+                        viewModel.restartDiscoveryIfNeeded()
+                    }
                 }
             } else if (dismissedSettingsOnScreen != currentScreen) {
                 missingSetting = missing
@@ -457,14 +484,24 @@ fun MainAppContent(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
         awaitingExternalModal = false
+        if (DeviceMediaScanner.hasAnyMediaReadPermission(context)) {
+            viewModel.refreshMediaPermissionAndLoad(forceRefresh = true)
+        }
         val action = pendingAction
-        if (hasAllPermissions(context)) {
+        val grantedForCurrentScreen = if (action == null && isFilePickerScreen) {
+            hasAllFilePickerPermissions(context)
+        } else {
+            hasAllPermissions(context)
+        }
+        if (grantedForCurrentScreen) {
             permissionPromptMode = null
             if (action != null) {
                 proceedWithChecks(action)
-            } else if (isSharingOrReceiveScreen) {
+            } else if (isPermissionAndSettingScreen) {
                 recheckPendingSetting()
-                viewModel.restartDiscoveryIfNeeded()
+                if (isSharingOrReceiveScreen) {
+                    viewModel.restartDiscoveryIfNeeded()
+                }
             }
         } else {
             pendingAction = null
@@ -501,20 +538,33 @@ fun MainAppContent(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
         awaitingExternalModal = false
-        val requiredGranted = hasAllPermissions(context)
+        if (DeviceMediaScanner.hasAnyMediaReadPermission(context)) {
+            viewModel.refreshMediaPermissionAndLoad(forceRefresh = true)
+        }
         val action = pendingAction
+        val requiredGranted = if (action == null && isFilePickerScreen) {
+            hasAllFilePickerPermissions(context)
+        } else {
+            hasAllPermissions(context)
+        }
         if (requiredGranted) {
             permissionPromptMode = null
             if (action != null) {
                 proceedWithChecks(action)
-            } else if (isSharingOrReceiveScreen) {
+            } else if (isPermissionAndSettingScreen) {
                 recheckPendingSetting()
-                viewModel.restartDiscoveryIfNeeded()
+                if (isSharingOrReceiveScreen) {
+                    viewModel.restartDiscoveryIfNeeded()
+                }
             }
         } else {
-            val missingCore = getMissingCorePermissions(context)
+            val missingPerms = if (action == null && isFilePickerScreen) {
+                getMissingFilePickerPermissions(context)
+            } else {
+                getMissingCorePermissions(context)
+            }
             val activity = context as? Activity
-            val canShowRationale = activity != null && missingCore.any {
+            val canShowRationale = activity != null && missingPerms.any {
                 ActivityCompat.shouldShowRequestPermissionRationale(activity, it)
             }
             permissionPromptMode = if (canShowRationale) {
@@ -553,36 +603,51 @@ fun MainAppContent(
         }
     }
 
-    // Check necessary settings & permissions whenever Radar or Receive screen is active
+    // Check necessary settings & permissions whenever File Picker, Radar, or Receive screen is active
     LaunchedEffect(currentScreen) {
         dismissedSettingsOnScreen = null
-        if (!isSharingOrReceiveScreen) {
+        if (!isPermissionAndSettingScreen) {
             promptedPermissionsOnScreen = null
+            permissionPromptMode = null
             if (pendingAction == null) {
                 missingSetting = null
             }
             return@LaunchedEffect
         }
 
-        if (!hasAllPermissions(context)) {
-            if (promptedPermissionsOnScreen != currentScreen) {
-                promptedPermissionsOnScreen = currentScreen
-                val toRequest = getMissingCorePermissions(context)
-                if (toRequest.isNotEmpty()) {
-                    awaitingExternalModal = true
-                    permissionLauncher.launch(toRequest)
+        if (isFilePickerScreen) {
+            if (!hasAllFilePickerPermissions(context)) {
+                if (promptedPermissionsOnScreen != currentScreen) {
+                    promptedPermissionsOnScreen = currentScreen
+                    permissionPromptMode = PermissionPromptMode.RATIONALE
+                }
+            } else {
+                val missing = getMissingRequiredSetting(context)
+                if (missing != null) {
+                    missingSetting = missing
                 }
             }
         } else {
-            val missing = getMissingRequiredSetting(context)
-            if (missing != null) {
-                missingSetting = missing
+            if (!hasAllPermissions(context)) {
+                if (promptedPermissionsOnScreen != currentScreen) {
+                    promptedPermissionsOnScreen = currentScreen
+                    val toRequest = getMissingCorePermissions(context)
+                    if (toRequest.isNotEmpty()) {
+                        awaitingExternalModal = true
+                        permissionLauncher.launch(toRequest)
+                    }
+                }
+            } else {
+                val missing = getMissingRequiredSetting(context)
+                if (missing != null) {
+                    missingSetting = missing
+                }
             }
         }
     }
 
-    // Watch live Wi-Fi, Bluetooth, and Location toggles while sharing/receive screen or prompt is active
-    val shouldWatchSystemToggles = isSharingOrReceiveScreen || missingSetting != null || pendingAction != null
+    // Watch live Wi-Fi, Bluetooth, and Location toggles while sharing/receive/picker screen or prompt is active
+    val shouldWatchSystemToggles = isPermissionAndSettingScreen || missingSetting != null || pendingAction != null
     DisposableEffect(shouldWatchSystemToggles, currentScreen) {
         if (!shouldWatchSystemToggles) {
             onDispose {}
@@ -629,7 +694,7 @@ fun MainAppContent(
                     if (DeviceMediaScanner.hasAnyMediaReadPermission(context) && !hasMediaPermission) {
                         viewModel.refreshMediaPermissionAndLoad(forceRefresh = true)
                     }
-                    if (missingSetting != null || isSharingOrReceiveScreen ||
+                    if (missingSetting != null || isPermissionAndSettingScreen ||
                         (pendingAction != null && hasAllPermissions(context) && permissionPromptMode == null)
                     ) {
                         recheckPendingSetting()
@@ -665,6 +730,7 @@ fun MainAppContent(
 
     permissionPromptMode?.let { mode ->
         val colors = MaterialTheme.colorScheme
+        val includeFilesPermissionCopy = pendingAction == null && isFilePickerScreen
         AlertDialog(
             onDismissRequest = {
                 permissionPromptMode = null
@@ -683,10 +749,15 @@ fun MainAppContent(
             },
             text = {
                 Text(
-                    text = if (mode == PermissionPromptMode.RATIONALE) {
-                        "Nearby Wi-Fi, Bluetooth, and Location permissions are required to find nearby devices and share or receive files."
-                    } else {
-                        "Required permissions were denied. Open App Settings to allow Nearby Devices and Location permissions."
+                    text = when {
+                        mode == PermissionPromptMode.RATIONALE && includeFilesPermissionCopy ->
+                            "Allow Files & Media, Wi-Fi, Bluetooth, and Location permissions to load your files and connect with nearby devices."
+                        mode == PermissionPromptMode.RATIONALE ->
+                            "Nearby Wi-Fi, Bluetooth, and Location permissions are required to find nearby devices and share or receive files."
+                        includeFilesPermissionCopy ->
+                            "Required permissions were denied. Open App Settings to allow Files & Media, Wi-Fi, Bluetooth, and Location permissions."
+                        else ->
+                            "Required permissions were denied. Open App Settings to allow Nearby Devices and Location permissions."
                     },
                     color = colors.onSurfaceVariant
                 )
@@ -696,12 +767,21 @@ fun MainAppContent(
                     onClick = {
                         permissionPromptMode = null
                         if (mode == PermissionPromptMode.RATIONALE) {
-                            val toRequest = getMissingCorePermissions(context)
+                            val toRequest = if (includeFilesPermissionCopy) {
+                                getMissingFilePickerPermissions(context)
+                            } else {
+                                getMissingCorePermissions(context)
+                            }
                             if (toRequest.isNotEmpty()) {
                                 awaitingExternalModal = true
                                 permissionLauncher.launch(toRequest)
                             } else {
-                                pendingAction?.let { proceedWithChecks(it) }
+                                val action = pendingAction
+                                if (action != null) {
+                                    proceedWithChecks(action)
+                                } else {
+                                    recheckPendingSetting()
+                                }
                             }
                         } else {
                             launchAppPermissionSettings()
@@ -737,7 +817,7 @@ fun MainAppContent(
             onDismissRequest = {
                 missingSetting = null
                 pendingAction = null
-                if (isSharingOrReceiveScreen) {
+                if (isPermissionAndSettingScreen) {
                     dismissedSettingsOnScreen = currentScreen
                 }
             },
@@ -777,7 +857,7 @@ fun MainAppContent(
                     onClick = {
                         missingSetting = null
                         pendingAction = null
-                        if (isSharingOrReceiveScreen) {
+                        if (isPermissionAndSettingScreen) {
                             dismissedSettingsOnScreen = currentScreen
                         }
                     },

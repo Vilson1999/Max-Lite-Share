@@ -5,7 +5,6 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,8 +31,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -105,18 +102,6 @@ fun FilesBrowserSection(
         breadcrumbs.clear()
         breadcrumbs.add(crumb)
         return true
-    }
-
-    val allFilesSettingsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) {
-        val granted = DeviceBrowser.hasAllFilesAccess(context)
-        val changed = granted != hasAllFilesAccess
-        hasAllFilesAccess = granted
-        permissionReloadTick++
-        if (changed) {
-            onAllFilesPermissionChanged()
-        }
     }
 
     val legacyStoragePermissionLauncher = rememberLauncherForActivityResult(
@@ -320,56 +305,6 @@ fun FilesBrowserSection(
                         selected = activeRootId == extraRoot.id,
                         modifier = Modifier.testTag("storage_root_${extraRoot.kind.name.lowercase()}"),
                         onClick = { openRoot(extraRoot) }
-                    )
-                }
-            }
-        }
-
-        if (!hasAllFilesAccess && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(AmberGold.copy(alpha = 0.14f))
-                    .border(1.dp, AmberGold.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .testTag("all_files_permission_banner"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Allow Storage Permission",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "Browse videos, music, APKs & all file types",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Button(
-                    onClick = { launchAllFilesPermission() },
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AmberGold,
-                        contentColor = Color.Black
-                    ),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("grant_all_files_button")
-                ) {
-                    Text(
-                        text = "Allow",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
                     )
                 }
             }

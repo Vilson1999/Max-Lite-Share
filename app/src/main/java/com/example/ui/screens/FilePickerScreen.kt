@@ -2,8 +2,6 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -139,8 +137,6 @@ fun FilePickerScreen(
     val categories = PickerCategory.entries
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { categories.size })
     val tabRowState = rememberLazyListState()
-    var permissionPromptedOnce by remember { mutableStateOf(false) }
-    var mediaDeniedPermanently by remember { mutableStateOf(false) }
     var isPreparingSend by remember { mutableStateOf(false) }
 
     LaunchedEffect(pagerState.targetPage) {
@@ -151,43 +147,9 @@ fun FilePickerScreen(
     val selectedApps = remember { mutableStateMapOf<String, PickerAppItem>() }
     val selectedBrowserEntries = remember { mutableStateMapOf<String, BrowserEntry>() }
 
-    val mediaPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        onMediaPermissionResult()
-        val activity = context as? android.app.Activity
-        val perms = getMediaScanPermissions()
-        val anyRationale = activity != null && perms.any {
-            androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(activity, it)
-        }
-        val anyGranted = com.example.picker.DeviceMediaScanner.hasAnyMediaReadPermission(context)
-        mediaDeniedPermanently = !anyGranted && !anyRationale
-    }
-
-    val requestOrOpenMediaSettings = {
-        onExternalPermissionLaunch()
-        if (mediaDeniedPermanently) {
-            try {
-                context.startActivity(
-                    android.content.Intent(
-                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        android.net.Uri.fromParts("package", context.packageName, null)
-                    )
-                )
-            } catch (_: Exception) {}
-        } else {
-            mediaPermissionLauncher.launch(getMediaScanPermissions())
-        }
-    }
-
-    // Ensure preload is active and request storage permissions once if not already granted
+    // Ensure preload is active when entering the picker (all permission prompts are shown as popups)
     LaunchedEffect(Unit) {
         onEnsureLoaded()
-        if (!hasMediaPermission && !permissionPromptedOnce) {
-            permissionPromptedOnce = true
-            onExternalPermissionLaunch()
-            mediaPermissionLauncher.launch(getMediaScanPermissions())
-        }
     }
 
     val selectedFoldersCount = selectedBrowserEntries.values.count { it.isDirectory }
@@ -302,17 +264,11 @@ fun FilePickerScreen(
                 when (categories[pageIndex]) {
                     PickerCategory.IMAGE -> {
                         MediaCategoryBody(
-                            categoryLabel = "Images",
                             items = images,
-                            hasMediaPermission = hasMediaPermission,
                             isScanningMedia = isScanningMedia,
                             emptyIcon = AppIcons.Image,
                             emptyTitle = "No images found",
-                            emptySubtitle = "Use Browse in the top right to pick files manually.",
-                            onGrantClick = {
-                                requestOrOpenMediaSettings()
-                            },
-                            onBrowseClick = onSystemBrowseClick
+                            emptySubtitle = "Use Browse in the top right to pick files manually."
                         ) {
                             LazyVerticalGrid(
                                 columns = GridCells.Fixed(4),
@@ -344,17 +300,11 @@ fun FilePickerScreen(
 
                     PickerCategory.VIDEO -> {
                         MediaCategoryBody(
-                            categoryLabel = "Videos",
                             items = videos,
-                            hasMediaPermission = hasMediaPermission,
                             isScanningMedia = isScanningMedia,
                             emptyIcon = AppIcons.Movie,
                             emptyTitle = "No videos found",
-                            emptySubtitle = "Use Browse in the top right to pick videos manually.",
-                            onGrantClick = {
-                                requestOrOpenMediaSettings()
-                            },
-                            onBrowseClick = onSystemBrowseClick
+                            emptySubtitle = "Use Browse in the top right to pick videos manually."
                         ) {
                             LazyColumn(
                                 modifier = Modifier
@@ -387,17 +337,11 @@ fun FilePickerScreen(
 
                     PickerCategory.MUSIC -> {
                         MediaCategoryBody(
-                            categoryLabel = "Music",
                             items = music,
-                            hasMediaPermission = hasMediaPermission,
                             isScanningMedia = isScanningMedia,
                             emptyIcon = AppIcons.MusicNote,
                             emptyTitle = "No audio tracks found",
-                            emptySubtitle = "Use Browse in the top right to pick audio files manually.",
-                            onGrantClick = {
-                                requestOrOpenMediaSettings()
-                            },
-                            onBrowseClick = onSystemBrowseClick
+                            emptySubtitle = "Use Browse in the top right to pick audio files manually."
                         ) {
                             LazyColumn(
                                 modifier = Modifier
@@ -796,23 +740,14 @@ private fun ImageGridCell(
 
 @Composable
 private fun MediaCategoryBody(
-    categoryLabel: String,
     items: List<PickerMediaItem>,
-    hasMediaPermission: Boolean,
     isScanningMedia: Boolean,
     emptyIcon: androidx.compose.ui.graphics.vector.ImageVector,
     emptyTitle: String,
     emptySubtitle: String,
-    onGrantClick: () -> Unit,
-    onBrowseClick: () -> Unit,
     content: @Composable () -> Unit
 ) {
     when {
-        !hasMediaPermission -> MediaPermissionPrompt(
-            categoryLabel = categoryLabel,
-            onGrantClick = onGrantClick,
-            onBrowseClick = onBrowseClick
-        )
         isScanningMedia && items.isEmpty() -> ScanningIndicator()
         items.isEmpty() -> EmptyPickerState(
             icon = emptyIcon,
@@ -1123,77 +1058,5 @@ private fun EmptyPickerState(
             color = colors.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
-    }
-}
-
-@Composable
-private fun MediaPermissionPrompt(
-    categoryLabel: String,
-    onGrantClick: () -> Unit,
-    onBrowseClick: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(68.dp)
-                .clip(CircleShape)
-                .background(colors.primary.copy(alpha = 0.14f))
-                .border(1.dp, colors.primary.copy(alpha = 0.4f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = AppIcons.SdCard,
-                contentDescription = null,
-                tint = colors.primary,
-                modifier = Modifier.size(32.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = "Allow Storage Access",
-            style = MaterialTheme.typography.titleLarge,
-            color = colors.onSurface
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = "Grant media access to scan $categoryLabel on your device, or use Browse in the top right.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(20.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(
-                onClick = onGrantClick,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primary,
-                    contentColor = colors.onPrimary
-                ),
-                modifier = Modifier
-                    .height(48.dp)
-                    .testTag("grant_media_permission_button")
-            ) {
-                Text("Allow Access", style = MaterialTheme.typography.labelLarge)
-            }
-            Button(
-                onClick = onBrowseClick,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.surfaceVariant,
-                    contentColor = colors.onSurface
-                ),
-                modifier = Modifier.height(48.dp)
-            ) {
-                Text("Browse", style = MaterialTheme.typography.labelLarge)
-            }
-        }
     }
 }

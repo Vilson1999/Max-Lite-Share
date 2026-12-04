@@ -6,12 +6,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -73,7 +76,37 @@ fun TransferScreen(
                     "Receiving Files"
                 },
                 subtitle = "${files.count { it.status == TransferStatus.COMPLETED }} / ${files.size} COMPLETED",
-                onBackClick = if (isComplete) onDone else onCancelAll
+                onBackClick = if (isComplete) onDone else onCancelAll,
+                actions = if (!isComplete) {
+                    {
+                        Row(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(CircleShape)
+                                .background(colors.surfaceVariant)
+                                .border(1.dp, colors.error.copy(alpha = 0.55f), CircleShape)
+                                .clickable { onCancelAll() }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .testTag("cancel_all_button"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            LiteIcon(
+                                imageVector = AppIcons.Close,
+                                contentDescription = "Cancel all",
+                                tint = colors.error,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            LiteText(
+                                text = "Cancel all",
+                                style = LiteTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.error,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                } else null
             )
 
             Column(
@@ -134,23 +167,33 @@ fun TransferScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     MetricTile(
-                        label = "TIME LEFT",
-                        value = if (isComplete) "00:00" else stats.formattedRemainingTime,
-                        modifier = Modifier.weight(1f)
+                        label = if (isComplete) "DURATION" else "TIME LEFT",
+                        value = if (isComplete) stats.formattedElapsedTime else stats.formattedRemainingTime,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .testTag("transfer_time_tile")
                     )
-                    MetricTile(
-                        label = "TRANSFERRED",
-                        value = stats.formattedSizeProgress,
-                        modifier = Modifier.weight(1.35f)
+                    SizeMetricTile(
+                        transferred = stats.formattedTransferred,
+                        total = stats.formattedTotal,
+                        modifier = Modifier
+                            .weight(1.35f)
+                            .fillMaxHeight()
+                            .testTag("transfer_size_tile")
                     )
                     MetricTile(
                         label = "SPEED",
                         value = if (isComplete) "0 B/s" else stats.formattedSpeed,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
                     )
                 }
             }
@@ -175,7 +218,7 @@ fun TransferScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 12.dp)
+                contentPadding = PaddingValues(bottom = if (isComplete) 12.dp else 20.dp)
             ) {
                 items(files, key = { it.id }) { file ->
                     TransferFileItem(
@@ -186,12 +229,12 @@ fun TransferScreen(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
-            ) {
-                if (isComplete) {
+            if (isComplete) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                ) {
                     LiteButton(
                         onClick = onDone,
                         containerColor = colors.tertiary,
@@ -206,31 +249,6 @@ fun TransferScreen(
                             style = LiteTheme.typography.labelLarge,
                             letterSpacing = 1.sp,
                             color = colors.onTertiary
-                        )
-                    }
-                } else {
-                    LiteButton(
-                        onClick = onCancelAll,
-                        containerColor = colors.surfaceVariant,
-                        contentColor = colors.error,
-                        borderColor = colors.error.copy(alpha = 0.5f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .testTag("cancel_all_button")
-                    ) {
-                        LiteIcon(
-                            imageVector = AppIcons.Close,
-                            contentDescription = null,
-                            tint = colors.error,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        LiteText(
-                            text = "CANCEL ALL",
-                            style = LiteTheme.typography.labelLarge,
-                            letterSpacing = 1.sp,
-                            color = colors.error
                         )
                     }
                 }
@@ -253,7 +271,8 @@ private fun MetricTile(
             .background(colors.background.copy(alpha = 0.6f))
             .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
             .padding(horizontal = 8.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         LiteText(
             text = value,
@@ -269,6 +288,43 @@ private fun MetricTile(
             style = LiteTheme.typography.labelSmall,
             fontSize = 9.sp,
             color = colors.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun SizeMetricTile(
+    transferred: String,
+    total: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = LiteTheme.colors
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.background.copy(alpha = 0.6f))
+            .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        LiteText(
+            text = transferred,
+            style = LiteTheme.typography.labelMedium,
+            color = colors.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        LiteText(
+            text = total,
+            style = LiteTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
         )
     }
