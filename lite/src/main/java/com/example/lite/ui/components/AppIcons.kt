@@ -132,6 +132,49 @@ object AppIcons {
         )
     }
 
+    val ExpandMore: ImageVector by lazy {
+        vectorIcon(
+            name = "ClassicExpandMore",
+            pathData = "M16.59,8.59L12,13.17 7.41,8.59 6,10l6,6 6,-6z"
+        )
+    }
+
+    val ExpandLess: ImageVector by lazy {
+        vectorIcon(
+            name = "ClassicExpandLess",
+            pathData = "M12,8l-6,6 1.41,1.41L12,10.83l4.59,4.58L18,14z"
+        )
+    }
+
+    val Refresh: ImageVector by lazy {
+        vectorIcon(
+            name = "ClassicRefresh",
+            pathData = "M17.65,6.35C16.2,4.9 14.21,4 12,4c-4.42,0 -7.99,3.58 -7.99,8s3.57,8 7.99,8c3.73,0 6.84,-2.55 7.73,-6h-2.08c-0.82,2.33 -3.04,4 -5.65,4 -3.31,0 -6,-2.69 -6,-6s2.69,-6 6,-6c1.66,0 3.14,0.69 4.22,1.78L13,11h7V4l-2.35,2.35z"
+        )
+    }
+
+    val OpenInNew: ImageVector by lazy {
+        vectorIcon(
+            name = "ClassicOpenInNew",
+            pathData = "M19,19H5V5h7V3H5c-1.11,0 -2,0.9 -2,2v14c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2v-7h-2v7zM14,3v2h3.59l-9.83,9.83 1.41,1.41L19,6.41V10h2V3h-7z",
+            autoMirror = true
+        )
+    }
+
+    val Shield: ImageVector by lazy {
+        vectorIcon(
+            name = "ClassicShield",
+            pathData = "M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12V5l-9,-4zM10,17l-4,-4 1.41,-1.41L10,14.17l6.59,-6.59L18,9l-8,8z"
+        )
+    }
+
+    val Info: ImageVector by lazy {
+        vectorIcon(
+            name = "ClassicInfo",
+            pathData = "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zm1,15h-2v-6h2v6zm0,-8h-2V7h2v2z"
+        )
+    }
+
     private fun vectorIcon(
         name: String,
         pathData: String,

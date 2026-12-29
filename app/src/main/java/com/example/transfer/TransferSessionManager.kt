@@ -5,9 +5,11 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
 import com.example.model.FileItem
+import com.example.model.IncomingTransferRequest
 import com.example.model.TransferDirection
 import com.example.model.TransferStats
 import com.example.model.TransferStatus
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -59,6 +61,18 @@ object TransferSessionManager {
     private val _transferError = MutableStateFlow<String?>(null)
     val transferError: StateFlow<String?> = _transferError.asStateFlow()
 
+    private val _incomingRequest = MutableStateFlow<IncomingTransferRequest?>(null)
+    val incomingRequest: StateFlow<IncomingTransferRequest?> = _incomingRequest.asStateFlow()
+
+    @Volatile
+    private var pendingIncomingDecision: CompletableDeferred<Boolean>? = null
+
+    fun respondToIncomingRequest(accepted: Boolean) {
+        _incomingRequest.value = null
+        pendingIncomingDecision?.complete(accepted)
+        pendingIncomingDecision = null
+    }
+
     private fun getOrCreateEngine(context: Context): FileTransferEngine {
         val current = engine
         if (current != null) return current
@@ -100,6 +114,7 @@ object TransferSessionManager {
         isGroupOwner: Boolean,
         hostAddress: String,
         files: List<FileItem>,
+        senderName: String = "Nearby device",
         onConnectedStarted: () -> Unit = {}
     ) {
         if (_isTransferActive.value) return
@@ -121,6 +136,7 @@ object TransferSessionManager {
                 isGroupOwner = isGroupOwner,
                 hostAddress = hostAddress,
                 files = files,
+                senderName = senderName,
                 onTransferStarted = { initialFiles, initialStats ->
                     _transferFiles.value = initialFiles
                     _transferStats.value = initialStats
@@ -142,6 +158,7 @@ object TransferSessionManager {
         context: Context,
         isGroupOwner: Boolean,
         hostAddress: String,
+        autoAccept: Boolean = false,
         onConnectedStarted: () -> Unit = {}
     ) {
         if (_isTransferActive.value) return
@@ -152,6 +169,7 @@ object TransferSessionManager {
         _isTransferActive.value = true
         _isTransferComplete.value = false
         _transferError.value = null
+        _incomingRequest.value = null
         _transferFiles.value = emptyList()
         _transferStats.value = TransferStats()
 
@@ -163,6 +181,23 @@ object TransferSessionManager {
             transferEngine.receiveFiles(
                 isGroupOwner = isGroupOwner,
                 hostAddress = hostAddress,
+                onConfirmIncoming = { request ->
+                    if (autoAccept) {
+                        true
+                    } else {
+                        val deferred = CompletableDeferred<Boolean>()
+                        pendingIncomingDecision = deferred
+                        _incomingRequest.value = request
+                        try {
+                            deferred.await()
+                        } finally {
+                            if (pendingIncomingDecision === deferred) {
+                                pendingIncomingDecision = null
+                                _incomingRequest.value = null
+                            }
+                        }
+                    }
+                },
                 onTransferStarted = { initialFiles, initialStats ->
                     _transferFiles.value = initialFiles
                     _transferStats.value = initialStats
@@ -190,7 +225,11 @@ object TransferSessionManager {
     }
 
     fun cancelAllTransfers(@Suppress("UNUSED_PARAMETER") context: Context) {
+        pendingIncomingDecision?.complete(false)
+        pendingIncomingDecision = null
+        _incomingRequest.value = null
         engine?.stopTransfer()
+        engine = null
         transferJob?.cancel()
         transferJob = null
         _isTransferActive.value = false
@@ -208,6 +247,11 @@ object TransferSessionManager {
         success: Boolean,
         error: String?
     ) {
+        pendingIncomingDecision?.complete(false)
+        pendingIncomingDecision = null
+        _incomingRequest.value = null
+        engine = null
+        transferJob = null
         _isTransferActive.value = false
         _isTransferComplete.value = success
         releaseTransferLocks()
@@ -231,7 +275,7 @@ object TransferSessionManager {
                 }
             }
             if (wakeLock?.isHeld == false) {
-                wakeLock?.acquire(15 * 60 * 1000L)
+                wakeLock?.acquire(10 * 60 * 1000L)
             }
         } catch (_: Exception) {}
 

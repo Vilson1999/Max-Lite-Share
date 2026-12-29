@@ -3,6 +3,7 @@ package com.example.cache
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Build
 import com.example.picker.PickerAppItem
 import com.example.picker.PickerMediaItem
 import kotlinx.coroutines.CoroutineScope
@@ -135,7 +136,7 @@ object TempFileCacheManager {
         categoryKey: String,
         items: List<PickerMediaItem>
     ) = withContext(Dispatchers.IO) {
-        if (!sessionActive.get()) return@withContext
+        if (!sessionActive.get() || items.isEmpty()) return@withContext
         val appContext = context.applicationContext
         val array = JSONArray()
         items.forEach { item ->
@@ -161,7 +162,7 @@ object TempFileCacheManager {
         fileKey: String,
         items: List<PickerAppItem>
     ) = withContext(Dispatchers.IO) {
-        if (!sessionActive.get()) return@withContext
+        if (!sessionActive.get() || items.isEmpty()) return@withContext
         val appContext = context.applicationContext
         val array = JSONArray()
         items.forEach { item ->
@@ -207,7 +208,12 @@ object TempFileCacheManager {
         val file = thumbnailFileForKey(context.applicationContext, cacheKey)
         if (!file.exists() || !file.isFile || file.length() <= 0L) return null
         return runCatching {
-            BitmapFactory.decodeFile(file.absolutePath)
+            val options = if (cacheKey.startsWith("img:")) {
+                BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
+            } else {
+                null
+            }
+            BitmapFactory.decodeFile(file.absolutePath, options)
         }.getOrNull()
     }
 
@@ -222,8 +228,13 @@ object TempFileCacheManager {
             val tempFile = File(thumbDir, "${targetFile.name}.tmp")
             runCatching {
                 tempFile.outputStream().use { out ->
-                    @Suppress("DEPRECATION")
-                    bitmap.compress(Bitmap.CompressFormat.WEBP, 82, out)
+                    val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        Bitmap.CompressFormat.WEBP_LOSSY
+                    } else {
+                        @Suppress("DEPRECATION")
+                        Bitmap.CompressFormat.WEBP
+                    }
+                    bitmap.compress(format, 80, out)
                 }
                 if (!tempFile.renameTo(targetFile)) {
                     tempFile.copyTo(targetFile, overwrite = true)

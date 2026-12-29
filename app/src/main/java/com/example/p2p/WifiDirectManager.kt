@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.MacAddress
-import android.net.NetworkInfo
 import android.net.wifi.WifiManager
 import android.net.wifi.WpsInfo
 import android.net.wifi.p2p.WifiP2pConfig
@@ -27,9 +26,8 @@ class WifiDirectManager(private val context: Context) {
 
     companion object {
         private const val SERVICE_INSTANCE = "_maxshare"
-        private const val LEGACY_BIGSHARE_INSTANCE = "_bigshare"
-        private const val LEGACY_SERVICE_INSTANCE = "_minishare"
         private const val SERVICE_TYPE = "_presence._tcp"
+        private const val PEER_TTL_MS = 60_000L
     }
 
     private val manager: WifiP2pManager? =
@@ -59,6 +57,7 @@ class WifiDirectManager(private val context: Context) {
     private val servicePeers = ConcurrentHashMap<String, WifiP2pDevice>()
     private val servicePeerNames = ConcurrentHashMap<String, String>()
     private val servicePeerAvatars = ConcurrentHashMap<String, Int>()
+    private val servicePeerLastSeen = ConcurrentHashMap<String, Long>()
     @Volatile
     private var isActivelyListening = false
 
@@ -94,7 +93,19 @@ class WifiDirectManager(private val context: Context) {
         }
     }
 
+    private fun pruneStaleServicePeers() {
+        val cutoff = System.currentTimeMillis() - PEER_TTL_MS
+        val stale = servicePeerLastSeen.entries.filter { it.value < cutoff }.map { it.key }
+        for (addr in stale) {
+            servicePeerLastSeen.remove(addr)
+            servicePeers.remove(addr)
+            servicePeerNames.remove(addr)
+            servicePeerAvatars.remove(addr)
+        }
+    }
+
     private fun publishMergedPeers() {
+        pruneStaleServicePeers()
         val merged = LinkedHashMap<String, WifiP2pDevice>()
         for ((addr, device) in systemPeers) {
             val friendlyName = servicePeerNames[addr]
@@ -116,11 +127,27 @@ class WifiDirectManager(private val context: Context) {
                 }
             }
         }
-        // Show peers advertising Max Share first
-        _peerUserNames.value = HashMap(servicePeerNames)
-        _peerAvatars.value = HashMap(servicePeerAvatars)
-        _peers.value = merged.values.sortedByDescending {
+        // Show peers advertising Max Share first; skip redundant StateFlow emissions to save CPU & recompositions
+        val nextNames = HashMap(servicePeerNames)
+        if (_peerUserNames.value != nextNames) {
+            _peerUserNames.value = nextNames
+        }
+        val nextAvatars = HashMap(servicePeerAvatars)
+        if (_peerAvatars.value != nextAvatars) {
+            _peerAvatars.value = nextAvatars
+        }
+        val nextPeers = merged.values.sortedByDescending {
             servicePeerNames.containsKey(it.deviceAddress) || servicePeers.containsKey(it.deviceAddress)
+        }
+        val currentPeers = _peers.value
+        val peersChanged = currentPeers.size != nextPeers.size ||
+            currentPeers.indices.any { i ->
+                val a = currentPeers[i]
+                val b = nextPeers[i]
+                a.deviceAddress != b.deviceAddress || a.deviceName != b.deviceName || a.status != b.status
+            }
+        if (peersChanged) {
+            _peers.value = nextPeers
         }
     }
 
@@ -171,16 +198,11 @@ class WifiDirectManager(private val context: Context) {
                         } else {
                             intent.getParcelableExtra(WifiP2pManager.EXTRA_WIFI_P2P_INFO)
                         }
-                        val networkInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            intent.getParcelableExtra(WifiP2pManager.EXTRA_NETWORK_INFO, NetworkInfo::class.java)
-                        } else {
-                            intent.getParcelableExtra(WifiP2pManager.EXTRA_NETWORK_INFO)
-                        }
 
                         if (p2pInfo?.groupFormed == true && p2pInfo.groupOwnerAddress != null) {
                             _connectionInfo.value = p2pInfo
                             requestConnectionInfo()
-                        } else if (p2pInfo?.groupFormed == true || networkInfo?.isConnected == true) {
+                        } else if (p2pInfo?.groupFormed == true) {
                             requestConnectionInfo()
                         } else {
                             _connectionInfo.value = null
@@ -299,15 +321,14 @@ class WifiDirectManager(private val context: Context) {
             }
             if (updated) {
                 servicePeers[device.deviceAddress] = device
+                servicePeerLastSeen[device.deviceAddress] = System.currentTimeMillis()
                 publishMergedPeers()
             }
         }
         val servListener = WifiP2pManager.DnsSdServiceResponseListener { instanceName, _, resourceType ->
-            if (instanceName.equals(SERVICE_INSTANCE, ignoreCase = true) ||
-                instanceName.equals(LEGACY_BIGSHARE_INSTANCE, ignoreCase = true) ||
-                instanceName.equals(LEGACY_SERVICE_INSTANCE, ignoreCase = true)
-            ) {
+            if (instanceName.equals(SERVICE_INSTANCE, ignoreCase = true)) {
                 servicePeers[resourceType.deviceAddress] = resourceType
+                servicePeerLastSeen[resourceType.deviceAddress] = System.currentTimeMillis()
                 publishMergedPeers()
             }
         }
@@ -431,6 +452,7 @@ class WifiDirectManager(private val context: Context) {
         servicePeers.clear()
         servicePeerNames.clear()
         servicePeerAvatars.clear()
+        servicePeerLastSeen.clear()
         _peerUserNames.value = emptyMap()
         _peerAvatars.value = emptyMap()
         _peers.value = emptyList()

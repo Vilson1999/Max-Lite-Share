@@ -21,12 +21,14 @@ import android.provider.MediaStore
 import android.util.LruCache
 import android.util.Size
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageBitmapConfig
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
 import com.example.cache.TempFileCacheManager
 import com.example.model.FileItem
 import com.example.model.TransferStatus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
@@ -109,8 +111,16 @@ fun PickerAppItem.toFileItem(): FileItem = FileItem(
 )
 
 object PickerThumbnailCache {
-    private const val IMAGE_THUMB_PX = 250
-    private val cache = object : LruCache<String, ImageBitmap>(120) {}
+    private const val IMAGE_THUMB_PX = 200
+    private val maxCacheBytes: Int = (Runtime.getRuntime().maxMemory() / 16L)
+        .coerceIn(2L * 1024L * 1024L, 8L * 1024L * 1024L)
+        .toInt()
+    private val cache = object : LruCache<String, ImageBitmap>(maxCacheBytes) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int {
+            val bytesPerPixel = if (value.config == ImageBitmapConfig.Rgb565) 2 else 4
+            return (value.width * value.height * bytesPerPixel).coerceAtLeast(1)
+        }
+    }
 
     fun getCached(key: String): ImageBitmap? = cache.get(key)
 
@@ -122,8 +132,8 @@ object PickerThumbnailCache {
         context: Context,
         images: List<PickerMediaItem>,
         apps: List<PickerAppItem>,
-        maxImages: Int = 24,
-        maxApps: Int = 20
+        maxImages: Int = 12,
+        maxApps: Int = 10
     ) {
         if (!TempFileCacheManager.isSessionActive()) return
         for (item in images.take(maxImages)) {
@@ -161,7 +171,7 @@ object PickerThumbnailCache {
                     decodeSampledBitmap(context, uri, IMAGE_THUMB_PX, IMAGE_THUMB_PX)
                 } ?: return@withContext null
 
-                // Ensure exact 250px x 250px center-cropped thumbnail
+                // Ensure exact 200px x 200px center-cropped thumbnail
                 val finalBitmap = if (decoded.width == IMAGE_THUMB_PX && decoded.height == IMAGE_THUMB_PX) {
                     decoded
                 } else {
@@ -171,8 +181,15 @@ object PickerThumbnailCache {
                         IMAGE_THUMB_PX
                     )
                 }
-                TempFileCacheManager.writeThumbnailBitmap(context, key, finalBitmap)
-                finalBitmap
+                val compactBitmap = if (finalBitmap.config == Bitmap.Config.ARGB_8888 && !finalBitmap.hasAlpha()) {
+                    finalBitmap.copy(Bitmap.Config.RGB_565, false)?.also {
+                        if (finalBitmap !== decoded) finalBitmap.recycle()
+                    } ?: finalBitmap
+                } else {
+                    finalBitmap
+                }
+                TempFileCacheManager.writeThumbnailBitmap(context, key, compactBitmap)
+                compactBitmap
             } catch (_: Exception) {
                 null
             }
@@ -296,9 +313,9 @@ object PickerThumbnailCache {
 
 object DeviceMediaScanner {
 
-    private const val PROGRESS_EMIT_INTERVAL_MS = 120L
+    private const val PROGRESS_EMIT_INTERVAL_MS = 220L
     private const val FIRST_BATCH_COUNT = 12
-    private const val SUBSEQUENT_BATCH_COUNT = 36
+    private const val SUBSEQUENT_BATCH_COUNT = 64
 
     fun hasAnyMediaReadPermission(context: Context): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()) {
@@ -327,6 +344,9 @@ object DeviceMediaScanner {
         context: Context,
         onBatch: (images: List<PickerMediaItem>, videos: List<PickerMediaItem>, music: List<PickerMediaItem>) -> Unit
     ) = withContext(Dispatchers.IO) {
+        val scanJob = coroutineContext[Job]
+        val isActive: () -> Boolean = { scanJob?.isActive != false }
+
         val images = mutableListOf<PickerMediaItem>()
         val videos = mutableListOf<PickerMediaItem>()
         val music = mutableListOf<PickerMediaItem>()
@@ -338,6 +358,7 @@ object DeviceMediaScanner {
         var lastEmitAt = 0L
 
         fun emitSnapshot(force: Boolean = false) {
+            if (!isActive()) return
             val totalNow = images.size + videos.size + music.size
             val now = System.currentTimeMillis()
             val delta = totalNow - totalEmittedCount
@@ -354,27 +375,32 @@ object DeviceMediaScanner {
 
         val volumes = getMediaStoreVolumes(context)
         for (volume in volumes) {
-            queryMediaFromVolume(context, volume, PickerCategory.IMAGE, images, seenPaths, seenSignature) {
+            if (!isActive()) return@withContext
+            queryMediaFromVolume(context, volume, PickerCategory.IMAGE, images, seenPaths, seenSignature, isActive) {
                 emitSnapshot(force = false)
             }
             emitSnapshot(force = true)
 
-            queryMediaFromVolume(context, volume, PickerCategory.VIDEO, videos, seenPaths, seenSignature) {
+            if (!isActive()) return@withContext
+            queryMediaFromVolume(context, volume, PickerCategory.VIDEO, videos, seenPaths, seenSignature, isActive) {
                 emitSnapshot(force = false)
             }
             emitSnapshot(force = true)
 
-            queryMediaFromVolume(context, volume, PickerCategory.MUSIC, music, seenPaths, seenSignature) {
+            if (!isActive()) return@withContext
+            queryMediaFromVolume(context, volume, PickerCategory.MUSIC, music, seenPaths, seenSignature, isActive) {
                 emitSnapshot(force = false)
             }
             emitSnapshot(force = true)
         }
 
+        if (!isActive()) return@withContext
         // Supplementary scan across all Internal + SD Card directories for unindexed files
-        scanStorageRootsFallback(context, images, videos, music, seenPaths, seenSignature) {
+        scanStorageRootsFallback(context, images, videos, music, seenPaths, seenSignature, isActive) {
             emitSnapshot(force = false)
         }
 
+        if (!isActive()) return@withContext
         onBatch(
             images.sortedByDescending { it.dateModifiedSec },
             videos.sortedByDescending { it.dateModifiedSec },
@@ -386,6 +412,9 @@ object DeviceMediaScanner {
         context: Context,
         onBatch: (files: List<PickerMediaItem>) -> Unit
     ) = withContext(Dispatchers.IO) {
+        val scanJob = coroutineContext[Job]
+        val isActive: () -> Boolean = { scanJob?.isActive != false }
+
         val files = mutableListOf<PickerMediaItem>()
         val seenPaths = HashSet<String>()
         val seenSig = HashSet<String>()
@@ -394,6 +423,7 @@ object DeviceMediaScanner {
         var lastEmitAt = 0L
 
         fun emitSnapshot(force: Boolean = false) {
+            if (!isActive()) return
             val totalNow = files.size
             val now = System.currentTimeMillis()
             val delta = totalNow - lastEmittedCount
@@ -409,16 +439,19 @@ object DeviceMediaScanner {
         }
 
         for (volume in getMediaStoreVolumes(context)) {
-            queryFilesFromVolume(context, volume, files, seenPaths, seenSig) {
+            if (!isActive()) return@withContext
+            queryFilesFromVolume(context, volume, files, seenPaths, seenSig, isActive) {
                 emitSnapshot(force = false)
             }
             emitSnapshot(force = true)
         }
 
-        scanFilesStorageRootsFallback(context, files, seenPaths, seenSig) {
+        if (!isActive()) return@withContext
+        scanFilesStorageRootsFallback(context, files, seenPaths, seenSig, isActive) {
             emitSnapshot(force = false)
         }
 
+        if (!isActive()) return@withContext
         onBatch(files.sortedByDescending { it.dateModifiedSec })
     }
 
@@ -426,6 +459,9 @@ object DeviceMediaScanner {
         context: Context,
         onBatch: (installedApps: List<PickerAppItem>, apkFiles: List<PickerAppItem>) -> Unit
     ) = withContext(Dispatchers.IO) {
+        val scanJob = coroutineContext[Job]
+        val isActive: () -> Boolean = { scanJob?.isActive != false }
+
         val installed = mutableListOf<PickerAppItem>()
         val apks = mutableListOf<PickerAppItem>()
         val seenPackages = HashSet<String>()
@@ -436,12 +472,13 @@ object DeviceMediaScanner {
         var lastEmitAt = 0L
 
         fun emitSnapshot(force: Boolean = false, sortLists: Boolean = false) {
+            if (!isActive()) return
             val totalNow = installed.size + apks.size
             val now = System.currentTimeMillis()
             val delta = totalNow - lastEmittedTotal
             val shouldEmit = force ||
                 (lastEmittedTotal == 0 && delta >= 8) ||
-                delta >= 15 ||
+                delta >= 20 ||
                 (delta > 0 && now - lastEmitAt >= PROGRESS_EMIT_INTERVAL_MS)
             if (!shouldEmit) return
 
@@ -469,6 +506,7 @@ object DeviceMediaScanner {
         }
 
         for (info in resolveInfos) {
+            if (!isActive()) return@withContext
             val activityInfo = info.activityInfo ?: continue
             val pkg = activityInfo.packageName ?: continue
             if (!seenPackages.add(pkg)) continue
@@ -507,23 +545,27 @@ object DeviceMediaScanner {
 
         // 2. Auto-scan MediaStore Downloads & Files across all storage volumes (shown below installed apps)
         for (volume in getMediaStoreVolumes(context)) {
-            queryApksFromVolume(context, volume, apks, seenApkPaths, seenApkSig) {
+            if (!isActive()) return@withContext
+            queryApksFromVolume(context, volume, apks, seenApkPaths, seenApkSig, isActive) {
                 emitSnapshot(force = false)
             }
             emitSnapshot(force = true)
         }
 
+        if (!isActive()) return@withContext
         // 3. Auto-scan all accessible folders across internal storage, SD cards, and USB drives for .apk files
-        scanApkStorageRootsFallback(context, apks, seenApkPaths, seenApkSig) {
+        scanApkStorageRootsFallback(context, apks, seenApkPaths, seenApkSig, isActive) {
             emitSnapshot(force = false)
         }
         emitSnapshot(force = true)
 
+        if (!isActive()) return@withContext
         // 4. Scan all persisted SAF trees (Internal Storage / SD Card / USB OTG granted via folder picker)
-        scanPersistedSafTreesForApks(context, apks, seenApkPaths, seenApkSig) {
+        scanPersistedSafTreesForApks(context, apks, seenApkPaths, seenApkSig, isActive) {
             emitSnapshot(force = false)
         }
 
+        if (!isActive()) return@withContext
         onBatch(
             installed.sortedBy { it.appName.lowercase() },
             apks.sortedBy { it.appName.lowercase() }
@@ -536,6 +578,7 @@ object DeviceMediaScanner {
         out: MutableList<PickerAppItem>,
         seenPaths: MutableSet<String>,
         seenSig: MutableSet<String>,
+        isActive: () -> Boolean = { true },
         onItemAdded: () -> Unit = {}
     ) {
         val collections = buildList {
@@ -601,6 +644,7 @@ object DeviceMediaScanner {
                     val dataCol = c.getColumnIndex(MediaStore.MediaColumns.DATA)
 
                     while (c.moveToNext()) {
+                        if (!isActive()) return
                         val id = c.getLong(idCol)
                         val displayName = if (nameCol != -1) c.getString(nameCol) else null
                         val title = if (titleCol != -1) c.getString(titleCol) else null
@@ -652,6 +696,7 @@ object DeviceMediaScanner {
         out: MutableList<PickerAppItem>,
         seenPaths: MutableSet<String>,
         seenSig: MutableSet<String>,
+        isActive: () -> Boolean = { true },
         onItemAdded: () -> Unit = {}
     ) {
         val treeUris = try {
@@ -664,6 +709,7 @@ object DeviceMediaScanner {
         if (treeUris.isEmpty()) return
 
         for (treeUri in treeUris) {
+            if (!isActive()) return
             val rootDocId = try {
                 DocumentsContract.getTreeDocumentId(treeUri)
             } catch (_: Exception) {
@@ -679,6 +725,7 @@ object DeviceMediaScanner {
                 seenPaths = seenPaths,
                 seenSig = seenSig,
                 visitedDocs = visitedDocs,
+                isActive = isActive,
                 onItemAdded = onItemAdded
             )
         }
@@ -693,8 +740,10 @@ object DeviceMediaScanner {
         seenPaths: MutableSet<String>,
         seenSig: MutableSet<String>,
         visitedDocs: MutableSet<String>,
+        isActive: () -> Boolean = { true },
         onItemAdded: () -> Unit = {}
     ) {
+        if (!isActive()) return
         if (depth > 16) return
         if (!visitedDocs.add(parentDocId)) return
 
@@ -714,6 +763,7 @@ object DeviceMediaScanner {
                 val sizeCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
 
                 while (c.moveToNext()) {
+                    if (!isActive()) return
                     val docId = c.getString(idCol) ?: continue
                     val rawName = if (nameCol != -1) c.getString(nameCol) else null
                     val name = rawName?.takeIf { it.isNotBlank() } ?: docId.substringAfterLast('/')
@@ -737,6 +787,7 @@ object DeviceMediaScanner {
                             seenPaths = seenPaths,
                             seenSig = seenSig,
                             visitedDocs = visitedDocs,
+                            isActive = isActive,
                             onItemAdded = onItemAdded
                         )
                     } else if (size > 0L && (name.endsWith(".apk", ignoreCase = true) ||
@@ -809,6 +860,7 @@ object DeviceMediaScanner {
         out: MutableList<PickerAppItem>,
         seenPaths: MutableSet<String>,
         seenSig: MutableSet<String>,
+        isActive: () -> Boolean = { true },
         onItemAdded: () -> Unit = {}
     ) {
         val commonApkSubdirs = listOf(
@@ -818,10 +870,12 @@ object DeviceMediaScanner {
         val roots = collectStorageRoots(context)
         val visitedDirs = HashSet<String>()
         for (dir in collectPriorityScanDirs(roots, commonApkSubdirs)) {
-            walkApkDirectory(context, dir, 0, out, seenPaths, seenSig, visitedDirs, onItemAdded)
+            if (!isActive()) return
+            walkApkDirectory(context, dir, 0, out, seenPaths, seenSig, visitedDirs, isActive, onItemAdded)
         }
         for (rootDir in roots) {
-            walkApkDirectory(context, rootDir, 0, out, seenPaths, seenSig, visitedDirs, onItemAdded)
+            if (!isActive()) return
+            walkApkDirectory(context, rootDir, 0, out, seenPaths, seenSig, visitedDirs, isActive, onItemAdded)
         }
     }
 
@@ -841,20 +895,23 @@ object DeviceMediaScanner {
         seenPaths: MutableSet<String>,
         seenSig: MutableSet<String>,
         visitedDirs: MutableSet<String>,
+        isActive: () -> Boolean = { true },
         onItemAdded: () -> Unit = {}
     ) {
+        if (!isActive()) return
         if (depth > 14) return
         if (!visitedDirs.add(canonicalDirKey(dir))) return
         val children = dir.listFiles() ?: return
         val isAndroidDir = dir.name.equals("Android", ignoreCase = true)
         for (file in children) {
+            if (!isActive()) return
             val name = file.name
             if (name == "." || name == "..") continue
             if (file.isDirectory) {
                 if (isAndroidDir && (name.equals("data", ignoreCase = true) || name.equals("obb", ignoreCase = true))) {
                     continue
                 }
-                walkApkDirectory(context, file, depth + 1, out, seenPaths, seenSig, visitedDirs, onItemAdded)
+                walkApkDirectory(context, file, depth + 1, out, seenPaths, seenSig, visitedDirs, isActive, onItemAdded)
             } else if (file.isFile && file.canRead() && file.length() > 0L && name.endsWith(".apk", ignoreCase = true)) {
                 val absPath = file.absolutePath
                 if (seenPaths.contains(absPath)) continue
@@ -930,6 +987,7 @@ object DeviceMediaScanner {
         out: MutableList<PickerMediaItem>,
         seenPaths: MutableSet<String>,
         seenSig: MutableSet<String>,
+        isActive: () -> Boolean = { true },
         onItemAdded: () -> Unit = {}
     ) {
         val collection = when (category) {
@@ -1013,6 +1071,7 @@ object DeviceMediaScanner {
                 } else -1
 
                 while (cursor.moveToNext()) {
+                    if (!isActive()) return
                     val id = cursor.getLong(idCol)
                     val size = if (sizeCol != -1) cursor.getLong(sizeCol) else 0L
                     if (size <= 0L) continue
@@ -1056,6 +1115,7 @@ object DeviceMediaScanner {
         out: MutableList<PickerMediaItem>,
         seenPaths: MutableSet<String>,
         seenSig: MutableSet<String>,
+        isActive: () -> Boolean = { true },
         onItemAdded: () -> Unit = {}
     ) {
         val collections = buildList {
@@ -1097,6 +1157,7 @@ object DeviceMediaScanner {
                     val dataCol = c.getColumnIndex(MediaStore.MediaColumns.DATA)
 
                     while (c.moveToNext()) {
+                        if (!isActive()) return
                         val id = c.getLong(idCol)
                         val size = if (sizeCol != -1) c.getLong(sizeCol) else 0L
                         if (size <= 0L) continue
@@ -1168,16 +1229,19 @@ object DeviceMediaScanner {
         out: MutableList<PickerMediaItem>,
         seenPaths: MutableSet<String>,
         seenSig: MutableSet<String>,
+        isActive: () -> Boolean = { true },
         onItemAdded: () -> Unit = {}
     ) {
         val roots = collectStorageRoots(context)
         val commonSubdirs = listOf("Download", "Downloads", "Documents", "Max Share", "Big Share", "Bluetooth", "Telegram", "WhatsApp", "Shareit", "Xender", "Android/media")
         val visitedDirs = HashSet<String>()
         for (dir in collectPriorityScanDirs(roots, commonSubdirs)) {
-            walkFilesDirectory(dir, 0, out, seenPaths, seenSig, visitedDirs, onItemAdded)
+            if (!isActive()) return
+            walkFilesDirectory(dir, 0, out, seenPaths, seenSig, visitedDirs, isActive, onItemAdded)
         }
         for (rootDir in roots) {
-            walkFilesDirectory(rootDir, 0, out, seenPaths, seenSig, visitedDirs, onItemAdded)
+            if (!isActive()) return
+            walkFilesDirectory(rootDir, 0, out, seenPaths, seenSig, visitedDirs, isActive, onItemAdded)
         }
     }
 
@@ -1188,20 +1252,23 @@ object DeviceMediaScanner {
         seenPaths: MutableSet<String>,
         seenSig: MutableSet<String>,
         visitedDirs: MutableSet<String>,
+        isActive: () -> Boolean = { true },
         onItemAdded: () -> Unit = {}
     ) {
+        if (!isActive()) return
         if (depth > 12) return
         if (!visitedDirs.add(canonicalDirKey(dir))) return
         val children = dir.listFiles() ?: return
         val isAndroidDir = dir.name.equals("Android", ignoreCase = true)
         for (file in children) {
+            if (!isActive()) return
             val name = file.name
             if (name == "." || name == "..") continue
             if (file.isDirectory) {
                 if (isAndroidDir && (name.equals("data", ignoreCase = true) || name.equals("obb", ignoreCase = true))) {
                     continue
                 }
-                walkFilesDirectory(file, depth + 1, out, seenPaths, seenSig, visitedDirs, onItemAdded)
+                walkFilesDirectory(file, depth + 1, out, seenPaths, seenSig, visitedDirs, isActive, onItemAdded)
             } else if (file.isFile && file.canRead() && file.length() > 0L) {
                 if (isMediaOrApkFile(name, null)) continue
                 val absPath = file.absolutePath
@@ -1232,10 +1299,12 @@ object DeviceMediaScanner {
         music: MutableList<PickerMediaItem>,
         seenPaths: MutableSet<String>,
         seenSig: MutableSet<String>,
+        isActive: () -> Boolean = { true },
         onItemAdded: () -> Unit = {}
     ) {
         val visitedDirs = HashSet<String>()
         for (rootDir in collectStorageRoots(context)) {
+            if (!isActive()) return
             walkMediaDirectory(
                 dir = rootDir,
                 depth = 0,
@@ -1245,6 +1314,7 @@ object DeviceMediaScanner {
                 seenPaths = seenPaths,
                 seenSig = seenSig,
                 visitedDirs = visitedDirs,
+                isActive = isActive,
                 onItemAdded = onItemAdded
             )
         }
@@ -1305,13 +1375,16 @@ object DeviceMediaScanner {
         seenPaths: MutableSet<String>,
         seenSig: MutableSet<String>,
         visitedDirs: MutableSet<String>,
+        isActive: () -> Boolean = { true },
         onItemAdded: () -> Unit = {}
     ) {
+        if (!isActive()) return
         if (depth > 12) return
         if (!visitedDirs.add(canonicalDirKey(dir))) return
         val children = dir.listFiles() ?: return
         val isAndroidDir = dir.name.equals("Android", ignoreCase = true)
         for (file in children) {
+            if (!isActive()) return
             val name = file.name
             if (name.startsWith(".")) continue
             if (file.isDirectory) {
@@ -1327,6 +1400,7 @@ object DeviceMediaScanner {
                     seenPaths = seenPaths,
                     seenSig = seenSig,
                     visitedDirs = visitedDirs,
+                    isActive = isActive,
                     onItemAdded = onItemAdded
                 )
             } else if (file.isFile && file.canRead() && file.length() > 0L) {

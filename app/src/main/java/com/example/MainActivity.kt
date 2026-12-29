@@ -5,6 +5,7 @@ import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -77,6 +78,7 @@ import com.example.ui.screens.ReceiveScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.TransferScreen
 import com.example.transfer.AppApkSharer
+import com.example.transfer.FileOpener
 import com.example.ui.components.KeepScreenOnEffect
 import com.example.ui.theme.AppTheme
 import com.example.viewmodel.MainViewModel
@@ -152,6 +154,24 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleShareIntent(intent)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            PickerThumbnailCache.clearMemoryCache()
+            if (!viewModel.isTransferActive.value && level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+                TempFileCacheManager.closeSessionAsync(applicationContext)
+            }
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        PickerThumbnailCache.clearMemoryCache()
+        if (!viewModel.isTransferActive.value) {
+            TempFileCacheManager.closeSessionAsync(applicationContext)
+        }
     }
 
     override fun onDestroy() {
@@ -332,8 +352,6 @@ fun MainAppContent(
     incomingSharedUris: List<Uri> = emptyList(),
     onConsumeSharedUris: () -> Unit = {}
 ) {
-    KeepScreenOnEffect()
-
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -370,6 +388,8 @@ fun MainAppContent(
     val showHiddenFolders by viewModel.showHiddenFolders.collectAsStateWithLifecycle()
     val useMaterialUi by viewModel.useMaterialUi.collectAsStateWithLifecycle()
     val useMaterialIcons by viewModel.useMaterialIcons.collectAsStateWithLifecycle()
+    val autoAcceptTransfers by viewModel.autoAcceptTransfers.collectAsStateWithLifecycle()
+    val incomingRequest by viewModel.incomingRequest.collectAsStateWithLifecycle()
 
     var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var awaitingExternalModal by remember { mutableStateOf(false) }
@@ -870,6 +890,44 @@ fun MainAppContent(
         )
     }
 
+    incomingRequest?.let { request ->
+        val colors = MaterialTheme.colorScheme
+        AlertDialog(
+            onDismissRequest = { viewModel.respondToIncomingRequest(false) },
+            title = {
+                Text(
+                    text = "INCOMING TRANSFER",
+                    color = colors.onSurface,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                val noun = if (request.fileCount == 1) "file" else "files"
+                Text(
+                    text = "${request.senderName} wants to send ${request.fileCount} $noun (${request.formattedTotal}).",
+                    color = colors.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.respondToIncomingRequest(true) },
+                    modifier = Modifier.testTag("accept_transfer_button")
+                ) {
+                    Text("ACCEPT", color = colors.primary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { viewModel.respondToIncomingRequest(false) },
+                    modifier = Modifier.testTag("decline_transfer_button")
+                ) {
+                    Text("DECLINE", color = colors.onSurfaceVariant)
+                }
+            },
+            containerColor = colors.surfaceVariant
+        )
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -910,9 +968,11 @@ fun MainAppContent(
                         showHiddenFolders = showHiddenFolders,
                         useMaterialUi = useMaterialUi,
                         useMaterialIcons = useMaterialIcons,
+                        autoAcceptTransfers = autoAcceptTransfers,
                         onShowHiddenFoldersChange = { viewModel.updateShowHiddenFolders(it) },
                         onUseMaterialUiChange = { viewModel.updateUseMaterialUi(it) },
                         onUseMaterialIconsChange = { viewModel.updateUseMaterialIcons(it) },
+                        onAutoAcceptTransfersChange = { viewModel.updateAutoAcceptTransfers(it) },
                         onThemeModeSelect = { mode -> viewModel.updateThemeMode(mode) },
                         onReceiveLocationSelected = { treeUri ->
                             viewModel.updateReceiveLocation(context, treeUri)
@@ -942,10 +1002,7 @@ fun MainAppContent(
                                     isSharingApp = false
                                     if (result.isFailure) {
                                         awaitingExternalModal = false
-                                        snackbarHostState.showSnackbar(
-                                            result.exceptionOrNull()?.localizedMessage
-                                                ?: "Unable to share app APK"
-                                        )
+                                        snackbarHostState.showSnackbar("Unable to share app APK")
                                     }
                                 }
                             }
@@ -995,6 +1052,7 @@ fun MainAppContent(
                 }
 
                 AppScreen.RADAR -> {
+                    KeepScreenOnEffect()
                     BackHandler {
                         viewModel.resetToHome()
                     }
@@ -1013,6 +1071,7 @@ fun MainAppContent(
                 }
 
                 AppScreen.RECEIVE -> {
+                    KeepScreenOnEffect()
                     BackHandler {
                         viewModel.resetToHome()
                     }
@@ -1025,6 +1084,9 @@ fun MainAppContent(
                 }
 
                 AppScreen.TRANSFER -> {
+                    if (isTransferActive && !isTransferComplete) {
+                        KeepScreenOnEffect()
+                    }
                     BackHandler {
                         if (isTransferComplete || !isTransferActive) {
                             viewModel.resetToHome()
@@ -1040,7 +1102,26 @@ fun MainAppContent(
                         isComplete = isTransferComplete,
                         onCancelFile = { fileId -> viewModel.cancelTransferringFile(fileId) },
                         onCancelAll = { viewModel.resetToHome() },
-                        onDone = { viewModel.resetToHome() }
+                        onDone = { viewModel.resetToHome() },
+                        onOpenFile = { fileItem ->
+                            val result = FileOpener.openFile(context, fileItem)
+                            if (result.isFailure) {
+                                val err = result.exceptionOrNull()
+                                val msg = if (err is android.content.ActivityNotFoundException) {
+                                    "No app found to open this file"
+                                } else {
+                                    err?.message ?: "Unable to open this file"
+                                }
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(msg)
+                                }
+                            }
+                        },
+                        onRetryFailed = {
+                            requestActionWithPermissionsAndSettings {
+                                viewModel.retryFailedTransfers()
+                            }
+                        }
                     )
                 }
                     }

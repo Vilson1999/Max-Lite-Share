@@ -65,6 +65,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val isTransferActive: StateFlow<Boolean> = LiteTransferSessionManager.isTransferActive
     val isTransferComplete: StateFlow<Boolean> = LiteTransferSessionManager.isTransferComplete
     val transferError: StateFlow<String?> = LiteTransferSessionManager.transferError
+    val incomingRequest = LiteTransferSessionManager.incomingRequest
+
+    fun respondToIncomingRequest(accepted: Boolean) {
+        LiteTransferSessionManager.respondToIncomingRequest(accepted)
+    }
 
     private val _connectingDeviceAddress = MutableStateFlow<String?>(null)
     val connectingDeviceAddress: StateFlow<String?> = _connectingDeviceAddress.asStateFlow()
@@ -97,6 +102,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ?: DEFAULT_RECEIVE_LOCATION_LABEL
     )
     val receiveLocationLabel: StateFlow<String> = _receiveLocationLabel.asStateFlow()
+
+    private val _autoAcceptTransfers = MutableStateFlow(
+        prefs.getBoolean("auto_accept_transfers", false)
+    )
+    val autoAcceptTransfers: StateFlow<Boolean> = _autoAcceptTransfers.asStateFlow()
+
+    fun updateAutoAcceptTransfers(enabled: Boolean) {
+        _autoAcceptTransfers.value = enabled
+        prefs.edit().putBoolean("auto_accept_transfers", enabled).apply()
+    }
 
     companion object {
         const val DEFAULT_RECEIVE_LOCATION_LABEL = "Downloads/Max Lite"
@@ -315,7 +330,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             var lastPeerDiscoveryAt = 0L
             var lastServiceDiscoveryAt = 0L
             var serviceWindowUntil = 0L
-            while (isActive && (_currentScreen.value == AppScreen.RADAR || _currentScreen.value == AppScreen.RECEIVE)) {
+            while (isActive &&
+                !LiteTransferSessionManager.isTransferActive.value &&
+                (_currentScreen.value == AppScreen.RADAR || _currentScreen.value == AppScreen.RECEIVE)
+            ) {
                 val isReceive = _currentScreen.value == AppScreen.RECEIVE
                 val isRadar = _currentScreen.value == AppScreen.RADAR
                 val now = System.currentTimeMillis()
@@ -333,7 +351,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         )
                     }
-                } else if (isRadar && _connectingDeviceAddress.value == null && !LiteTransferSessionManager.isTransferActive.value) {
+                } else if (isRadar && _connectingDeviceAddress.value == null) {
                     if (firstRun) {
                         bluetoothDiscoveryHelper.startScanning {
                             wifiDirectManager.requestPeers()
@@ -341,7 +359,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     val needsPeerRefresh = firstRun ||
                         (!wifiDirectManager.isDiscovering.value && now >= serviceWindowUntil) ||
-                        (now - lastPeerDiscoveryAt >= 22000L && now >= serviceWindowUntil)
+                        (now - lastPeerDiscoveryAt >= 25000L && now >= serviceWindowUntil)
 
                     if (needsPeerRefresh) {
                         firstRun = false
@@ -354,15 +372,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 }
                             }
                         )
-                    } else if (now - lastServiceDiscoveryAt >= 6000L) {
+                    } else if (now - lastServiceDiscoveryAt >= 8000L) {
                         lastServiceDiscoveryAt = now
                         serviceWindowUntil = now + 3500L
                         wifiDirectManager.discoverMiniShareServices()
                     }
-                } else if (isReceive && !LiteTransferSessionManager.isTransferActive.value) {
+                } else if (isReceive) {
                     val needsReceiveRefresh = !wifiDirectManager.isDiscovering.value ||
                         (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU &&
-                            now - lastPeerDiscoveryAt >= 22000L)
+                            now - lastPeerDiscoveryAt >= 25000L)
                     if (needsReceiveRefresh) {
                         lastPeerDiscoveryAt = now
                         wifiDirectManager.startReceiveListening()
@@ -372,7 +390,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (_connectingDeviceAddress.value != null || isReceive) {
                     wifiDirectManager.requestConnectionInfo()
                 }
-                delay(2000L)
+                delay(if (_connectingDeviceAddress.value != null) 1800L else 3000L)
             }
         }
     }
@@ -553,7 +571,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             context = getApplication(),
             isGroupOwner = isGroupOwner,
             hostAddress = hostAddress,
-            files = _selectedFiles.value
+            files = _selectedFiles.value,
+            senderName = _userName.value
         ) {
             _connectingDeviceAddress.value = null
             _currentScreen.value = AppScreen.TRANSFER
@@ -564,9 +583,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         LiteTransferSessionManager.startReceivingFiles(
             context = getApplication(),
             isGroupOwner = isGroupOwner,
-            hostAddress = hostAddress
+            hostAddress = hostAddress,
+            autoAccept = _autoAcceptTransfers.value
         ) {
             _currentScreen.value = AppScreen.TRANSFER
+        }
+    }
+
+    fun retryFailedTransfers() {
+        val failed = transferFiles.value
+            .filter {
+                (it.status == TransferStatus.FAILED || it.status == TransferStatus.CANCELLED) &&
+                    !it.uriString.isNullOrBlank()
+            }
+            .map {
+                it.copy(
+                    transferredBytes = 0L,
+                    status = TransferStatus.PENDING,
+                    errorNote = null
+                )
+            }
+        if (failed.isNotEmpty()) {
+            onFileItemsPicked(failed)
         }
     }
 

@@ -138,12 +138,48 @@ jobs:
           echo "STORE_PASSWORD=$SECRET_STORE_PASS" >> "$GITHUB_ENV"
           echo "KEY_PASSWORD=$SECRET_KEY_PASS" >> "$GITHUB_ENV"
 
+      - name: Run Unit Tests
+        run: |
+          gradle :app:testDebugUnitTest --tests "com.example.ExampleUnitTest" --no-daemon
+
       - name: Build Max Share & Max Lite Release APKs
         run: |
           gradle :app:assembleRelease :lite:assembleRelease -PsplitApk \
             -PappVersionCode="${{ steps.version.outputs.version_code }}" \
             -PappVersionName="${{ steps.version.outputs.version_name }}" \
             --no-daemon
+
+      - name: Verify Release APK Signatures
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          APKS=(app/build/outputs/apk/release/*.apk lite/build/outputs/apk/release/*.apk)
+          if [ "${#APKS[@]}" -lt 6 ]; then
+            echo "::error::Expected at least 6 release APKs (Arm, Arm64, universal for both apps), found ${#APKS[@]}."
+            exit 1
+          fi
+          APKSIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -name "apksigner" -type f 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "::error::apksigner not found under $ANDROID_SDK_ROOT/build-tools."
+            exit 1
+          fi
+          EXPECTED_DIGEST=""
+          for apk in "${APKS[@]}"; do
+            echo "Verifying $apk"
+            CERT_OUT=$("$APKSIGNER" verify --print-certs "$apk")
+            DIGEST=$(printf '%s\n' "$CERT_OUT" | awk -F': ' '/certificate SHA-256 digest/ {print $2; exit}' | tr -d '[:space:]')
+            if [ -z "$DIGEST" ]; then
+              echo "::error::Could not extract SHA-256 signing digest for $apk"
+              exit 1
+            fi
+            if [ -z "$EXPECTED_DIGEST" ]; then
+              EXPECTED_DIGEST="$DIGEST"
+              echo "Release signing cert SHA-256: $EXPECTED_DIGEST"
+            elif [ "$DIGEST" != "$EXPECTED_DIGEST" ]; then
+              echo "::error::Signing certificate mismatch on $apk ($DIGEST != $EXPECTED_DIGEST)"
+              exit 1
+            fi
+          done
 
       - name: Compare Versions, Prepare APK Artifacts & Generate Release Notes
         id: apks
@@ -325,23 +361,23 @@ jobs:
           if [ -n "$INPUT_NEW_FEATURES" ]; then
             NEW_FEATURES_LIST="- ${INPUT_NEW_FEATURES}"$'\n'
           elif [ -z "$NEW_FEATURES_LIST" ]; then
-            NEW_FEATURES_LIST="- Added dual-app **Max Share** (\`com.maxshare.vilson\`) and **Max Lite** (\`com.maxlite.vilson\`) side-by-side builds."$'\n'
-            NEW_FEATURES_LIST="${NEW_FEATURES_LIST}- Updated both rounded liquid-glass icons with dark-red **MAX** and **LITE** badges joined cleanly to the arrow center."$'\n'
-            NEW_FEATURES_LIST="${NEW_FEATURES_LIST}- Added swipe gestures in File Picker across Image, Video, Music, Apps, and Files, and removed extra OS startup splash and notifications."$'\n'
+            NEW_FEATURES_LIST="- Added incoming transfer Accept/Decline confirmation with sender name, file count, and total size."$'\n'
+            NEW_FEATURES_LIST="${NEW_FEATURES_LIST}- Added per-file CRC32 integrity verification, tap-to-open completed files, and Retry Failed."$'\n'
+            NEW_FEATURES_LIST="${NEW_FEATURES_LIST}- Added search and sort controls in File Picker and organized Settings into collapsible folders."$'\n'
           fi
 
           if [ -n "$INPUT_FIXES" ]; then
             FIXES_LIST="- ${INPUT_FIXES}"$'\n'
           elif [ -z "$FIXES_LIST" ]; then
-            FIXES_LIST="- Hardened manifests and ProGuard config to eliminate Google Play Protect warnings."$'\n'
-            FIXES_LIST="${FIXES_LIST}- Fixed Internal vs External/SD Card root separation and moved all settings directly outside folders."$'\n'
+            FIXES_LIST="- Hardened transfer handshake, chunk bounds validation, and custom storage duplicate handling."$'\n'
+            FIXES_LIST="${FIXES_LIST}- Removed deprecated network/memory APIs and cleaned up manifest warnings."$'\n'
           fi
 
           if [ -n "$INPUT_IMPROVEMENTS" ]; then
             IMPROVEMENTS_LIST="- ${INPUT_IMPROVEMENTS}"$'\n'
           elif [ -z "$IMPROVEMENTS_LIST" ]; then
-            IMPROVEMENTS_LIST="- Removed Material 3 from Max Lite (pure Compose Foundation UI) and compressed avatar/icon assets for lower RAM and smaller APKs."$'\n'
-            IMPROVEMENTS_LIST="${IMPROVEMENTS_LIST}- Enabled R8 full-mode shrinking, resource optimization, PNG crunching, and DEX/JNI compression on both apps."$'\n'
+            IMPROVEMENTS_LIST="- Upgraded Max Share transfer chunks to 128 KB with smoothed speed/ETA calculation and stale peer pruning."$'\n'
+            IMPROVEMENTS_LIST="${IMPROVEMENTS_LIST}- Kept R8 full-mode shrinking, resource optimization, PNG crunching, and DEX/JNI compression enabled."$'\n'
           fi
 
           NOTES_FILE="${{ github.workspace }}/release-apks/release-notes.md"

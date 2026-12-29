@@ -10,6 +10,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
 import com.example.lite.model.FileItem
+import com.example.lite.model.IncomingTransferRequest
 import com.example.lite.model.TransferStats
 import com.example.lite.model.TransferStatus
 import kotlinx.coroutines.CancellationException
@@ -21,6 +22,7 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.EOFException
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -31,24 +33,30 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.zip.CRC32
 import kotlin.coroutines.coroutineContext
 
 class FileTransferEngine(private val context: Context) {
 
     companion object {
         const val PORT = 8888
-        // Reduced buffers for lower RAM footprint on low-end devices while keeping identical wire protocol
+        // Low-RAM buffers for budget devices while remaining wire-compatible with Max Share v1/v2/v3
         private const val CHUNK_SIZE = 32 * 1024
-        private const val SOCKET_BUFFER_BYTES = 64 * 1024
+        private const val MAX_CHUNK_SIZE = 256 * 1024
+        private const val SOCKET_BUFFER_BYTES = 128 * 1024
+        private const val MAX_FILES_PER_TRANSFER = 10_000
         private const val MAGIC_HEADER = 0x50325046
         private const val MAGIC_HEADER_V2 = 0x50325047
+        private const val MAGIC_HEADER_V3 = 0x50325048
         private const val CODE_DATA = 1
         private const val CODE_SKIP = 2
         private const val CODE_CANCELLED_MID = -1
         private const val CODE_EOF = 0
+        private const val ACK_METADATA_DECLINED = 0
         private const val ACK_METADATA_READY = 1
         private const val SYNC_START_TRANSFER = 2
         private const val ACK_FILE_DONE = 3
@@ -56,6 +64,8 @@ class FileTransferEngine(private val context: Context) {
         private const val PROGRESS_INTERVAL_MS = 300L
         private const val CONNECT_MAX_ATTEMPTS = 25
         private const val CONNECT_RETRY_DELAY_MS = 400L
+        private const val CONFIRM_TIMEOUT_MS = 120_000
+        private const val TRANSFER_TIMEOUT_MS = 60_000
     }
 
     private var serverSocket: ServerSocket? = null
@@ -69,6 +79,7 @@ class FileTransferEngine(private val context: Context) {
 
     fun stopTransfer() {
         isRunning.set(false)
+        cancelledFileIds.clear()
         try {
             clientSocket?.close()
         } catch (_: Exception) {}
@@ -82,6 +93,20 @@ class FileTransferEngine(private val context: Context) {
     private fun isExpectedSocketClosure(e: Exception, active: Boolean): Boolean {
         return !isRunning.get() || !active ||
             (e is SocketException && e.message?.contains("closed", ignoreCase = true) == true)
+    }
+
+    private fun friendlyErrorMessage(e: Exception): String {
+        val raw = e.message.orEmpty()
+        return when {
+            raw.contains("declined", ignoreCase = true) -> "Receiver declined transfer"
+            raw.contains("verification", ignoreCase = true) -> "File verification failed"
+            raw.contains("protocol", ignoreCase = true) -> "Incompatible app version on peer"
+            raw.contains("connect", ignoreCase = true) -> "Unable to connect to peer"
+            e is SocketTimeoutException -> "Connection timed out"
+            e is EOFException -> "Connection lost"
+            e is SocketException -> "Connection lost"
+            else -> "Transfer interrupted. Please try again."
+        }
     }
 
     private suspend fun openPeerSocket(
@@ -101,7 +126,7 @@ class FileTransferEngine(private val context: Context) {
             } catch (_: Exception) {}
             serverSocket = null
             accepted.tcpNoDelay = true
-            accepted.soTimeout = 60000
+            accepted.soTimeout = TRANSFER_TIMEOUT_MS
             try {
                 accepted.sendBufferSize = SOCKET_BUFFER_BYTES
                 accepted.receiveBufferSize = SOCKET_BUFFER_BYTES
@@ -129,7 +154,7 @@ class FileTransferEngine(private val context: Context) {
                     }
                     socket.connect(InetSocketAddress(peerAddress, PORT), 3000)
                     socket.tcpNoDelay = true
-                    socket.soTimeout = 60000
+                    socket.soTimeout = TRANSFER_TIMEOUT_MS
                     clientSocket = socket
                     return socket
                 } catch (e: IOException) {
@@ -171,10 +196,16 @@ class FileTransferEngine(private val context: Context) {
         }
     }
 
+    private fun smoothSpeed(previous: Long, instantaneous: Long): Long {
+        if (instantaneous <= 0L) return previous
+        return if (previous <= 0L) instantaneous else (previous * 7L + instantaneous * 3L) / 10L
+    }
+
     suspend fun sendFiles(
         isGroupOwner: Boolean,
         hostAddress: String,
         files: List<FileItem>,
+        senderName: String = "Nearby device",
         onTransferStarted: (List<FileItem>, TransferStats) -> Unit,
         onProgress: (List<FileItem>, TransferStats) -> Unit,
         onComplete: (Boolean, String?) -> Unit
@@ -195,7 +226,10 @@ class FileTransferEngine(private val context: Context) {
             val outputStream = DataOutputStream(BufferedOutputStream(socket.getOutputStream(), CHUNK_SIZE))
             val inputStream = DataInputStream(BufferedInputStream(socket.getInputStream(), 8192))
 
-            outputStream.writeInt(MAGIC_HEADER_V2)
+            val safeSenderName = senderName.trim().ifBlank { "Nearby device" }.take(64)
+
+            outputStream.writeInt(MAGIC_HEADER_V3)
+            outputStream.writeUTF(safeSenderName)
             outputStream.writeInt(files.size)
 
             for (file in files) {
@@ -207,20 +241,27 @@ class FileTransferEngine(private val context: Context) {
             }
             outputStream.flush()
 
+            socket.soTimeout = CONFIRM_TIMEOUT_MS
             val ack = inputStream.readByte().toInt()
-            if (ack != ACK_METADATA_READY) {
+            socket.soTimeout = TRANSFER_TIMEOUT_MS
+            if (ack == ACK_METADATA_DECLINED) {
                 throw IllegalStateException("Receiver declined transfer")
+            }
+            if (ack != ACK_METADATA_READY) {
+                throw IllegalStateException("Incompatible app version on peer")
             }
             outputStream.writeByte(SYNC_START_TRANSFER)
             outputStream.flush()
 
             val transferStartMs = System.currentTimeMillis()
+            lastSampleTime = transferStartMs
             onTransferStarted(
                 mutableFiles.toList(),
                 calculateStats(totalBytes, 0L, 0L, maxProgress = 0.99f, startedAtMs = transferStartMs)
             )
 
             val buffer = ByteArray(CHUNK_SIZE)
+            val crc = CRC32()
 
             for (i in mutableFiles.indices) {
                 if (!isRunning.get() || !coroutineContext.isActive) break
@@ -251,7 +292,10 @@ class FileTransferEngine(private val context: Context) {
                     outputStream.writeByte(CODE_SKIP)
                     outputStream.flush()
                     inputStream.readByte()
-                    mutableFiles[i] = currentFile.copy(status = TransferStatus.FAILED)
+                    mutableFiles[i] = currentFile.copy(
+                        status = TransferStatus.FAILED,
+                        errorNote = "File unavailable"
+                    )
                     onProgress(
                         mutableFiles.toList(),
                         calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f, startedAtMs = transferStartMs)
@@ -262,7 +306,7 @@ class FileTransferEngine(private val context: Context) {
                 outputStream.writeByte(CODE_DATA)
                 outputStream.flush()
 
-                mutableFiles[i] = currentFile.copy(status = TransferStatus.TRANSFERRING)
+                mutableFiles[i] = currentFile.copy(status = TransferStatus.TRANSFERRING, errorNote = null)
                 onProgress(
                     mutableFiles.toList(),
                     calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f, startedAtMs = transferStartMs)
@@ -270,6 +314,7 @@ class FileTransferEngine(private val context: Context) {
 
                 var fileTransferred = 0L
                 var fileCancelled = false
+                crc.reset()
 
                 fileInputStream.use { fis ->
                     var bytesRead: Int
@@ -281,6 +326,7 @@ class FileTransferEngine(private val context: Context) {
                             break
                         }
 
+                        crc.update(buffer, 0, bytesRead)
                         outputStream.writeInt(bytesRead)
                         outputStream.write(buffer, 0, bytesRead)
 
@@ -292,7 +338,8 @@ class FileTransferEngine(private val context: Context) {
                         val elapsed = now - lastSampleTime
                         if (elapsed >= PROGRESS_INTERVAL_MS) {
                             outputStream.flush()
-                            currentSpeed = (bytesSample * 1000L) / elapsed.coerceAtLeast(1)
+                            val instSpeed = (bytesSample * 1000L) / elapsed.coerceAtLeast(1)
+                            currentSpeed = smoothSpeed(currentSpeed, instSpeed)
                             bytesSample = 0L
                             lastSampleTime = now
 
@@ -310,18 +357,20 @@ class FileTransferEngine(private val context: Context) {
 
                     if (!fileCancelled) {
                         outputStream.writeInt(CODE_EOF)
+                        outputStream.writeLong(crc.value)
                         outputStream.flush()
                     }
                 }
 
                 val fileAck = inputStream.readByte().toInt()
                 if (fileAck != ACK_FILE_DONE) {
-                    throw IllegalStateException("Unexpected receiver confirmation")
+                    throw IllegalStateException("File verification failed")
                 }
 
                 mutableFiles[i] = currentFile.copy(
                     transferredBytes = fileTransferred,
-                    status = if (fileCancelled) TransferStatus.CANCELLED else TransferStatus.COMPLETED
+                    status = if (fileCancelled) TransferStatus.CANCELLED else TransferStatus.COMPLETED,
+                    savedUriString = currentFile.uriString
                 )
                 if (i < mutableFiles.lastIndex) {
                     onProgress(
@@ -345,8 +394,8 @@ class FileTransferEngine(private val context: Context) {
             throw e
         } catch (e: Exception) {
             if (!isExpectedSocketClosure(e, coroutineContext.isActive)) {
-                Log.e("LiteTransferEngine", "Send failed", e)
-                onComplete(false, e.localizedMessage)
+                Log.w("LiteTransferEngine", "Send failed: ${e.javaClass.simpleName}")
+                onComplete(false, friendlyErrorMessage(e))
             }
         } finally {
             stopTransfer()
@@ -356,6 +405,7 @@ class FileTransferEngine(private val context: Context) {
     suspend fun receiveFiles(
         isGroupOwner: Boolean,
         hostAddress: String,
+        onConfirmIncoming: suspend (IncomingTransferRequest) -> Boolean = { true },
         onTransferStarted: (List<FileItem>, TransferStats) -> Unit,
         onProgress: (List<FileItem>, TransferStats) -> Unit,
         onComplete: (Boolean, String?) -> Unit
@@ -369,18 +419,28 @@ class FileTransferEngine(private val context: Context) {
             val outputStream = DataOutputStream(BufferedOutputStream(socket.getOutputStream(), 8192))
 
             val magic = inputStream.readInt()
-            if (magic != MAGIC_HEADER && magic != MAGIC_HEADER_V2) {
+            if (magic != MAGIC_HEADER && magic != MAGIC_HEADER_V2 && magic != MAGIC_HEADER_V3) {
                 throw IllegalStateException("Invalid transfer protocol")
             }
 
+            val senderName = if (magic == MAGIC_HEADER_V3) {
+                inputStream.readUTF().trim().ifBlank { "Nearby device" }.take(64)
+            } else {
+                "Nearby device"
+            }
+
             val count = inputStream.readInt()
+            if (count !in 0..MAX_FILES_PER_TRANSFER) {
+                throw IllegalStateException("Invalid transfer protocol")
+            }
+
             val filesList = mutableListOf<FileItem>()
             for (i in 0 until count) {
                 val id = inputStream.readUTF()
                 val name = inputStream.readUTF()
-                val size = inputStream.readLong()
+                val size = inputStream.readLong().coerceAtLeast(0L)
                 val mime = inputStream.readUTF()
-                val relFolder = if (magic == MAGIC_HEADER_V2) {
+                val relFolder = if (magic == MAGIC_HEADER_V2 || magic == MAGIC_HEADER_V3) {
                     sanitizeRelativeFolder(inputStream.readUTF())
                 } else {
                     ""
@@ -400,6 +460,25 @@ class FileTransferEngine(private val context: Context) {
             val totalBytes = filesList.sumOf { it.sizeBytes }
             var totalTransferred = 0L
 
+            val accepted = onConfirmIncoming(
+                IncomingTransferRequest(
+                    senderName = senderName,
+                    fileCount = filesList.size,
+                    totalBytes = totalBytes
+                )
+            )
+            if (!accepted || !isRunning.get() || !coroutineContext.isActive) {
+                try {
+                    outputStream.writeByte(ACK_METADATA_DECLINED)
+                    outputStream.flush()
+                } catch (_: Exception) {}
+                onComplete(false, null)
+                try {
+                    socket.close()
+                } catch (_: Exception) {}
+                return@withContext
+            }
+
             var lastSampleTime = System.currentTimeMillis()
             var bytesSample = 0L
             var currentSpeed = 0L
@@ -413,12 +492,14 @@ class FileTransferEngine(private val context: Context) {
             }
 
             val transferStartMs = System.currentTimeMillis()
+            lastSampleTime = transferStartMs
             onTransferStarted(
                 mutableFiles.toList(),
                 calculateStats(totalBytes, 0L, 0L, maxProgress = 0.99f, startedAtMs = transferStartMs)
             )
 
             val buffer = ByteArray(CHUNK_SIZE)
+            val crc = CRC32()
 
             for (i in mutableFiles.indices) {
                 if (!isRunning.get() || !coroutineContext.isActive) break
@@ -439,7 +520,7 @@ class FileTransferEngine(private val context: Context) {
                     continue
                 }
 
-                mutableFiles[i] = file.copy(status = TransferStatus.TRANSFERRING)
+                mutableFiles[i] = file.copy(status = TransferStatus.TRANSFERRING, errorNote = null)
                 onProgress(
                     mutableFiles.toList(),
                     calculateStats(totalBytes, totalTransferred, currentSpeed, maxProgress = 0.99f, startedAtMs = transferStartMs)
@@ -448,15 +529,30 @@ class FileTransferEngine(private val context: Context) {
                 val destination = createDestination(file.name, file.mimeType, file.relativeFolder)
                 var fileTransferred = 0L
                 var isCancelled = false
+                var verificationFailed = false
+                var expectedCrc: Long? = null
+                crc.reset()
 
                 try {
                     destination.outputStream.use { fos ->
                         while (true) {
+                            if (!isRunning.get() || !coroutineContext.isActive) {
+                                isCancelled = true
+                                break
+                            }
                             val chunkSize = inputStream.readInt()
-                            if (chunkSize == CODE_EOF) break
+                            if (chunkSize == CODE_EOF) {
+                                if (magic == MAGIC_HEADER_V3) {
+                                    expectedCrc = inputStream.readLong()
+                                }
+                                break
+                            }
                             if (chunkSize == CODE_CANCELLED_MID) {
                                 isCancelled = true
                                 break
+                            }
+                            if (chunkSize !in 1..MAX_CHUNK_SIZE) {
+                                throw IOException("Invalid chunk size")
                             }
                             if (cancelledFileIds.contains(file.id)) {
                                 isCancelled = true
@@ -464,12 +560,23 @@ class FileTransferEngine(private val context: Context) {
 
                             var offset = 0
                             while (offset < chunkSize) {
+                                if (!isRunning.get() || !coroutineContext.isActive) {
+                                    isCancelled = true
+                                    break
+                                }
                                 val step = (chunkSize - offset).coerceAtMost(buffer.size)
                                 inputStream.readFully(buffer, 0, step)
                                 if (!isCancelled) {
                                     fos.write(buffer, 0, step)
+                                    if (magic == MAGIC_HEADER_V3) {
+                                        crc.update(buffer, 0, step)
+                                    }
                                 }
                                 offset += step
+                            }
+
+                            if (isCancelled && (!isRunning.get() || !coroutineContext.isActive)) {
+                                break
                             }
 
                             fileTransferred += chunkSize
@@ -479,7 +586,8 @@ class FileTransferEngine(private val context: Context) {
                             val now = System.currentTimeMillis()
                             val elapsed = now - lastSampleTime
                             if (elapsed >= PROGRESS_INTERVAL_MS) {
-                                currentSpeed = (bytesSample * 1000L) / elapsed.coerceAtLeast(1)
+                                val instSpeed = (bytesSample * 1000L) / elapsed.coerceAtLeast(1)
+                                currentSpeed = smoothSpeed(currentSpeed, instSpeed)
                                 bytesSample = 0L
                                 lastSampleTime = now
 
@@ -494,16 +602,40 @@ class FileTransferEngine(private val context: Context) {
                             }
                         }
                     }
-                    finalizeDestination(destination, success = !isCancelled)
+
+                    if (!isCancelled) {
+                        val sizeOk = file.sizeBytes <= 0L || fileTransferred == file.sizeBytes
+                        val crcOk = expectedCrc == null || crc.value == expectedCrc
+                        if (!sizeOk || !crcOk) {
+                            verificationFailed = true
+                            finalizeDestination(destination, success = false)
+                        } else {
+                            finalizeDestination(destination, success = true)
+                        }
+                    } else {
+                        finalizeDestination(destination, success = false)
+                    }
                 } catch (e: Exception) {
-                    Log.e("LiteTransferEngine", "Error receiving file ${file.name}", e)
+                    Log.w("LiteTransferEngine", "Error receiving ${file.name}: ${e.javaClass.simpleName}")
                     isCancelled = true
                     finalizeDestination(destination, success = false)
                 }
 
+                val savedUri = if (!isCancelled && !verificationFailed) {
+                    destination.savedUriString()
+                } else {
+                    null
+                }
+
                 mutableFiles[i] = file.copy(
                     transferredBytes = fileTransferred,
-                    status = if (isCancelled) TransferStatus.CANCELLED else TransferStatus.COMPLETED
+                    status = when {
+                        verificationFailed -> TransferStatus.FAILED
+                        isCancelled -> TransferStatus.CANCELLED
+                        else -> TransferStatus.COMPLETED
+                    },
+                    savedUriString = savedUri,
+                    errorNote = if (verificationFailed) "Verification failed" else null
                 )
                 outputStream.writeByte(ACK_FILE_DONE)
                 outputStream.flush()
@@ -534,8 +666,8 @@ class FileTransferEngine(private val context: Context) {
             throw e
         } catch (e: Exception) {
             if (!isExpectedSocketClosure(e, coroutineContext.isActive)) {
-                Log.e("LiteTransferEngine", "Receive failed", e)
-                onComplete(false, e.localizedMessage)
+                Log.w("LiteTransferEngine", "Receive failed: ${e.javaClass.simpleName}")
+                onComplete(false, friendlyErrorMessage(e))
             }
         } finally {
             stopTransfer()
@@ -547,7 +679,12 @@ class FileTransferEngine(private val context: Context) {
         val mediaUri: Uri? = null,
         val file: File? = null,
         val safDocUri: Uri? = null
-    )
+    ) {
+        fun savedUriString(): String? =
+            safDocUri?.toString()
+                ?: mediaUri?.toString()
+                ?: file?.let { Uri.fromFile(it).toString() }
+    }
 
     private fun resolveSafeMimeType(fileName: String, rawMime: String): String {
         val trimmed = rawMime.trim()
@@ -613,7 +750,7 @@ class FileTransferEngine(private val context: Context) {
                     resolver.delete(uri, null, null)
                 }
             } catch (e: Exception) {
-                Log.e("LiteTransferEngine", "MediaStore insert failed", e)
+                Log.w("LiteTransferEngine", "MediaStore insert failed: ${e.javaClass.simpleName}")
             }
         }
 
@@ -642,7 +779,9 @@ class FileTransferEngine(private val context: Context) {
             }
 
             val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
-            val createdUri = DocumentsContract.createDocument(resolver, parentDocUri, safeMime, safeName)
+            val existingNames = queryChildNames(resolver, treeUri, parentDocId)
+            val uniqueName = resolveUniqueName(safeName, existingNames)
+            val createdUri = createSafDocumentWithRetry(resolver, parentDocUri, safeMime, uniqueName)
                 ?: return null
             val stream = resolver.openOutputStream(createdUri)
             if (stream != null) {
@@ -656,6 +795,68 @@ class FileTransferEngine(private val context: Context) {
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun queryChildNames(
+        resolver: ContentResolver,
+        treeUri: Uri,
+        parentDocId: String
+    ): Set<String> {
+        val names = HashSet<String>()
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+        try {
+            resolver.query(
+                childrenUri,
+                arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { c ->
+                val nameCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                if (nameCol != -1) {
+                    while (c.moveToNext()) {
+                        c.getString(nameCol)?.let { names.add(it.lowercase()) }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        return names
+    }
+
+    private fun resolveUniqueName(baseFileName: String, existingNamesLower: Set<String>): String {
+        if (!existingNamesLower.contains(baseFileName.lowercase())) return baseFileName
+        val hasDot = baseFileName.contains('.')
+        val stem = if (hasDot) baseFileName.substringBeforeLast('.') else baseFileName
+        val ext = if (hasDot) baseFileName.substringAfterLast('.') else ""
+        var counter = 1
+        while (counter < 1000) {
+            val candidate = if (ext.isNotEmpty()) "$stem($counter).$ext" else "$stem($counter)"
+            if (!existingNamesLower.contains(candidate.lowercase())) return candidate
+            counter++
+        }
+        return "${stem}_${System.currentTimeMillis()}" + if (ext.isNotEmpty()) ".$ext" else ""
+    }
+
+    private fun createSafDocumentWithRetry(
+        resolver: ContentResolver,
+        parentDocUri: Uri,
+        mime: String,
+        preferredName: String
+    ): Uri? {
+        runCatching {
+            DocumentsContract.createDocument(resolver, parentDocUri, mime, preferredName)
+        }.getOrNull()?.let { return it }
+
+        val hasDot = preferredName.contains('.')
+        val stem = if (hasDot) preferredName.substringBeforeLast('.') else preferredName
+        val ext = if (hasDot) preferredName.substringAfterLast('.') else ""
+        for (i in 1..5) {
+            val altName = if (ext.isNotEmpty()) "$stem($i).$ext" else "$stem($i)"
+            runCatching {
+                DocumentsContract.createDocument(resolver, parentDocUri, mime, altName)
+            }.getOrNull()?.let { return it }
+        }
+        return null
     }
 
     private fun findOrCreateSafSubdir(

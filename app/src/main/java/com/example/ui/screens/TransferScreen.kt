@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,7 +62,9 @@ fun TransferScreen(
     isComplete: Boolean,
     onCancelFile: (String) -> Unit,
     onCancelAll: () -> Unit,
-    onDone: () -> Unit
+    onDone: () -> Unit,
+    onOpenFile: (FileItem) -> Unit = {},
+    onRetryFailed: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val primaryAccent = if (direction == TransferDirection.SEND) colors.primary else colors.secondary
@@ -69,6 +72,12 @@ fun TransferScreen(
         targetValue = stats.overallProgress,
         label = "OverallProgress"
     )
+    val hasRetryableFiles = isComplete &&
+        direction == TransferDirection.SEND &&
+        files.any {
+            (it.status == TransferStatus.FAILED || it.status == TransferStatus.CANCELLED) &&
+                !it.uriString.isNullOrBlank()
+        }
 
     Box(
         modifier = Modifier
@@ -211,6 +220,31 @@ fun TransferScreen(
                 }
             }
 
+            if (isActive && !isComplete) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.primaryContainer.copy(alpha = 0.55f))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Info,
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Keep the app open on battery-saving phones for uninterrupted transfers.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -237,21 +271,48 @@ fun TransferScreen(
                     TransferFileItem(
                         file = file,
                         primaryColor = primaryAccent,
-                        onCancelClick = { onCancelFile(file.id) }
+                        onCancelClick = { onCancelFile(file.id) },
+                        onOpenClick = { onOpenFile(file) }
                     )
                 }
             }
 
             if (isComplete) {
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (hasRetryableFiles) {
+                        OutlinedButton(
+                            onClick = onRetryFailed,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(54.dp)
+                                .testTag("retry_failed_button")
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Refresh,
+                                contentDescription = null,
+                                tint = colors.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "RETRY FAILED",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.primary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
                     Button(
                         onClick = onDone,
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .weight(1f)
                             .height(54.dp)
                             .testTag("done_button"),
                         colors = ButtonDefaults.buttonColors(
@@ -349,7 +410,8 @@ private fun SizeMetricTile(
 private fun TransferFileItem(
     file: FileItem,
     primaryColor: Color,
-    onCancelClick: () -> Unit
+    onCancelClick: () -> Unit,
+    onOpenClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val fileIcon = getFileIcon(file.mimeType, file.name)
@@ -358,6 +420,7 @@ private fun TransferFileItem(
         TransferStatus.CANCELLED, TransferStatus.FAILED -> colors.error
         else -> primaryColor
     }
+    val canOpen = file.status == TransferStatus.COMPLETED && !file.openableUriString.isNullOrBlank()
 
     Column(
         modifier = Modifier
@@ -365,6 +428,13 @@ private fun TransferFileItem(
             .clip(RoundedCornerShape(18.dp))
             .background(colors.surfaceVariant)
             .border(1.dp, colors.outline, RoundedCornerShape(18.dp))
+            .then(
+                if (canOpen) {
+                    Modifier.clickable(onClick = onOpenClick)
+                } else {
+                    Modifier
+                }
+            )
             .padding(14.dp)
             .testTag("file_item_${file.id}")
     ) {
@@ -427,7 +497,7 @@ private fun TransferFileItem(
                         text = when (file.status) {
                             TransferStatus.COMPLETED -> "${file.formattedSize} • DONE"
                             TransferStatus.CANCELLED -> "CANCELLED"
-                            TransferStatus.FAILED -> "FAILED"
+                            TransferStatus.FAILED -> file.errorNote ?: "FAILED"
                             TransferStatus.TRANSFERRING -> "${file.formattedTransferred} / ${file.formattedSize}"
                             TransferStatus.PENDING -> "${file.formattedSize} • QUEUED"
                         },
@@ -459,6 +529,23 @@ private fun TransferFileItem(
                         imageVector = AppIcons.Close,
                         contentDescription = "Cancel File",
                         tint = colors.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            } else if (canOpen) {
+                Spacer(modifier = Modifier.width(8.dp))
+                IconButton(
+                    onClick = onOpenClick,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(colors.tertiary.copy(alpha = 0.14f))
+                        .testTag("open_file_button_${file.id}")
+                ) {
+                    Icon(
+                        imageVector = AppIcons.OpenInNew,
+                        contentDescription = "Open ${file.name}",
+                        tint = colors.tertiary,
                         modifier = Modifier.size(18.dp)
                     )
                 }

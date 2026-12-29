@@ -42,11 +42,15 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -111,6 +115,14 @@ fun getMediaScanPermissions(): Array<String> {
     }
 }
 
+private enum class PickerSortOrder(val label: String) {
+    NEWEST("Newest"),
+    NAME("Name"),
+    SIZE("Size");
+
+    fun next(): PickerSortOrder = entries[(ordinal + 1) % entries.size]
+}
+
 @Composable
 fun FilePickerScreen(
     images: List<PickerMediaItem>,
@@ -138,6 +150,9 @@ fun FilePickerScreen(
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { categories.size })
     val tabRowState = rememberLazyListState()
     var isPreparingSend by remember { mutableStateOf(false) }
+    var searchExpanded by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var sortOrder by remember { mutableStateOf(PickerSortOrder.NEWEST) }
 
     LaunchedEffect(pagerState.targetPage) {
         tabRowState.animateScrollToItem(pagerState.targetPage)
@@ -146,6 +161,22 @@ fun FilePickerScreen(
     val selectedMedia = remember { mutableStateMapOf<String, PickerMediaItem>() }
     val selectedApps = remember { mutableStateMapOf<String, PickerAppItem>() }
     val selectedBrowserEntries = remember { mutableStateMapOf<String, BrowserEntry>() }
+
+    val filteredImages by remember(images, searchQuery, sortOrder) {
+        derivedStateOf { filterAndSortMedia(images, searchQuery, sortOrder) }
+    }
+    val filteredVideos by remember(videos, searchQuery, sortOrder) {
+        derivedStateOf { filterAndSortMedia(videos, searchQuery, sortOrder) }
+    }
+    val filteredMusic by remember(music, searchQuery, sortOrder) {
+        derivedStateOf { filterAndSortMedia(music, searchQuery, sortOrder) }
+    }
+    val filteredInstalledApps by remember(installedApps, searchQuery, sortOrder) {
+        derivedStateOf { filterAndSortApps(installedApps, searchQuery, sortOrder) }
+    }
+    val filteredApkFiles by remember(apkFiles, searchQuery, sortOrder) {
+        derivedStateOf { filterAndSortApps(apkFiles, searchQuery, sortOrder) }
+    }
 
     // Ensure preload is active when entering the picker (all permission prompts are shown as popups)
     LaunchedEffect(Unit) {
@@ -247,6 +278,120 @@ fun FilePickerScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
+            val activeCategory = categories[pagerState.targetPage]
+            if (activeCategory != PickerCategory.FILES) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (searchExpanded) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = {
+                                Text(
+                                    text = "Search ${activeCategory.label.lowercase()}...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1
+                                )
+                            },
+                            singleLine = true,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = AppIcons.Search,
+                                    contentDescription = null,
+                                    tint = colors.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = {
+                                        searchQuery = ""
+                                        searchExpanded = false
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = AppIcons.Close,
+                                        contentDescription = "Clear search",
+                                        tint = colors.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = colors.surfaceVariant,
+                                unfocusedContainerColor = colors.surfaceVariant,
+                                focusedBorderColor = colors.primary,
+                                unfocusedBorderColor = colors.outline.copy(alpha = 0.45f)
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("picker_search_input")
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.surfaceVariant)
+                                .border(1.dp, colors.outline.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                .clickable { searchExpanded = true }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("picker_search_toggle"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Search,
+                                contentDescription = "Search",
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Search",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surfaceVariant)
+                            .border(1.dp, colors.outline.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                            .clickable { sortOrder = sortOrder.next() }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .testTag("picker_sort_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Sort,
+                            contentDescription = "Sort order",
+                            tint = colors.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = sortOrder.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
             // Main swipeable category pages (Image, Video, Music, Apps, Files)
             HorizontalPager(
                 state = pagerState,
@@ -264,11 +409,11 @@ fun FilePickerScreen(
                 when (categories[pageIndex]) {
                     PickerCategory.IMAGE -> {
                         MediaCategoryBody(
-                            items = images,
+                            items = filteredImages,
                             isScanningMedia = isScanningMedia,
                             emptyIcon = AppIcons.Image,
-                            emptyTitle = "No images found",
-                            emptySubtitle = "Use Browse in the top right to pick files manually."
+                            emptyTitle = if (searchQuery.isNotBlank()) "No matching images" else "No images found",
+                            emptySubtitle = if (searchQuery.isNotBlank()) "Try a different search term." else "Use Browse in the top right to pick files manually."
                         ) {
                             LazyVerticalGrid(
                                 columns = GridCells.Fixed(4),
@@ -284,7 +429,7 @@ fun FilePickerScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                items(images, key = { it.id }) { item ->
+                                items(filteredImages, key = { it.id }) { item ->
                                     val isItemSelected = selectedMedia.containsKey(item.id)
                                     ImageGridCell(
                                         item = item,
@@ -300,11 +445,11 @@ fun FilePickerScreen(
 
                     PickerCategory.VIDEO -> {
                         MediaCategoryBody(
-                            items = videos,
+                            items = filteredVideos,
                             isScanningMedia = isScanningMedia,
                             emptyIcon = AppIcons.Movie,
-                            emptyTitle = "No videos found",
-                            emptySubtitle = "Use Browse in the top right to pick videos manually."
+                            emptyTitle = if (searchQuery.isNotBlank()) "No matching videos" else "No videos found",
+                            emptySubtitle = if (searchQuery.isNotBlank()) "Try a different search term." else "Use Browse in the top right to pick videos manually."
                         ) {
                             LazyColumn(
                                 modifier = Modifier
@@ -318,7 +463,7 @@ fun FilePickerScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                items(videos, key = { it.id }) { item ->
+                                items(filteredVideos, key = { it.id }) { item ->
                                     val isItemSelected = selectedMedia.containsKey(item.id)
                                     MediaListRow(
                                         item = item,
@@ -337,11 +482,11 @@ fun FilePickerScreen(
 
                     PickerCategory.MUSIC -> {
                         MediaCategoryBody(
-                            items = music,
+                            items = filteredMusic,
                             isScanningMedia = isScanningMedia,
                             emptyIcon = AppIcons.MusicNote,
-                            emptyTitle = "No audio tracks found",
-                            emptySubtitle = "Use Browse in the top right to pick audio files manually."
+                            emptyTitle = if (searchQuery.isNotBlank()) "No matching audio" else "No audio tracks found",
+                            emptySubtitle = if (searchQuery.isNotBlank()) "Try a different search term." else "Use Browse in the top right to pick audio files manually."
                         ) {
                             LazyColumn(
                                 modifier = Modifier
@@ -355,7 +500,7 @@ fun FilePickerScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                items(music, key = { it.id }) { item ->
+                                items(filteredMusic, key = { it.id }) { item ->
                                     val isItemSelected = selectedMedia.containsKey(item.id)
                                     MediaListRow(
                                         item = item,
@@ -403,7 +548,7 @@ fun FilePickerScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    items(installedApps, key = { it.id }) { app ->
+                                    items(filteredInstalledApps, key = { it.id }) { app ->
                                         val isAppSelected = selectedApps.containsKey(app.id)
                                         AppGridCell(
                                             app = app,
@@ -418,7 +563,7 @@ fun FilePickerScreen(
                                         )
                                     }
 
-                                    if (apkFiles.isNotEmpty()) {
+                                    if (filteredApkFiles.isNotEmpty()) {
                                         item(
                                             key = "apk_section_header",
                                             span = { GridItemSpan(maxLineSpan) }
@@ -438,7 +583,7 @@ fun FilePickerScreen(
                                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                                 ) {
                                                     Text(
-                                                        text = "APK FILES (${apkFiles.size})",
+                                                        text = "APK FILES (${filteredApkFiles.size})",
                                                         fontSize = 11.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = colors.onSurface
@@ -453,7 +598,7 @@ fun FilePickerScreen(
                                             }
                                         }
 
-                                        items(apkFiles, key = { it.id }) { apk ->
+                                        items(filteredApkFiles, key = { it.id }) { apk ->
                                             val isApkSelected = selectedApps.containsKey(apk.id)
                                             AppGridCell(
                                                 app = apk,
@@ -1060,3 +1205,46 @@ private fun EmptyPickerState(
         )
     }
 }
+
+private fun filterAndSortMedia(
+    items: List<PickerMediaItem>,
+    query: String,
+    sortOrder: PickerSortOrder
+): List<PickerMediaItem> {
+    val trimmed = query.trim()
+    val filtered = if (trimmed.isEmpty()) {
+        items
+    } else {
+        items.filter {
+            it.name.contains(trimmed, ignoreCase = true) ||
+                it.artist.contains(trimmed, ignoreCase = true)
+        }
+    }
+    return when (sortOrder) {
+        PickerSortOrder.NEWEST -> filtered.sortedByDescending { it.dateModifiedSec }
+        PickerSortOrder.NAME -> filtered.sortedBy { it.name.lowercase() }
+        PickerSortOrder.SIZE -> filtered.sortedByDescending { it.sizeBytes }
+    }
+}
+
+private fun filterAndSortApps(
+    items: List<PickerAppItem>,
+    query: String,
+    sortOrder: PickerSortOrder
+): List<PickerAppItem> {
+    val trimmed = query.trim()
+    val filtered = if (trimmed.isEmpty()) {
+        items
+    } else {
+        items.filter {
+            it.appName.contains(trimmed, ignoreCase = true) ||
+                it.packageName.contains(trimmed, ignoreCase = true)
+        }
+    }
+    return when (sortOrder) {
+        PickerSortOrder.NEWEST -> filtered
+        PickerSortOrder.NAME -> filtered.sortedBy { it.appName.lowercase() }
+        PickerSortOrder.SIZE -> filtered.sortedByDescending { it.sizeBytes }
+    }
+}
+

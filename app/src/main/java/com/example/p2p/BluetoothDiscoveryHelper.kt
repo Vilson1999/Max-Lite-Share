@@ -48,7 +48,7 @@ class BluetoothDiscoveryHelper(private val context: Context) {
         try {
             val bleAdvertiser = btAdapter.bluetoothLeAdvertiser ?: return
             val settings = AdvertiseSettings.Builder()
-                .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+                .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_BALANCED)
                 .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
                 .setConnectable(false)
                 .build()
@@ -90,7 +90,7 @@ class BluetoothDiscoveryHelper(private val context: Context) {
                 .setServiceUuid(MINISHARE_SERVICE_UUID)
                 .build()
             val settings = ScanSettings.Builder()
-                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .setScanMode(ScanSettings.SCAN_MODE_BALANCED)
                 .build()
 
             val callback = object : ScanCallback() {

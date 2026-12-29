@@ -23,6 +23,15 @@ enum class TransferDirection {
     RECEIVE
 }
 
+data class IncomingTransferRequest(
+    val senderName: String,
+    val fileCount: Int,
+    val totalBytes: Long
+) {
+    val formattedTotal: String
+        get() = formatBytes(totalBytes)
+}
+
 data class FileItem(
     val id: String,
     val name: String,
@@ -31,7 +40,9 @@ data class FileItem(
     val mimeType: String = "*/*",
     val transferredBytes: Long = 0L,
     val status: TransferStatus = TransferStatus.PENDING,
-    val relativeFolder: String = ""
+    val relativeFolder: String = "",
+    val savedUriString: String? = null,
+    val errorNote: String? = null
 ) {
     val progress: Float
         get() = if (sizeBytes > 0) (transferredBytes.toFloat() / sizeBytes).coerceIn(0f, 1f) else 0f
@@ -41,6 +52,9 @@ data class FileItem(
 
     val formattedTransferred: String
         get() = formatBytes(transferredBytes)
+
+    val openableUriString: String?
+        get() = savedUriString?.takeIf { it.isNotBlank() } ?: uriString?.takeIf { it.isNotBlank() }
 }
 
 data class TransferStats(

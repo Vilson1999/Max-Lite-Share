@@ -5,6 +5,9 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,8 +36,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -43,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,9 +85,11 @@ fun ProfileScreen(
     showHiddenFolders: Boolean = false,
     useMaterialUi: Boolean = true,
     useMaterialIcons: Boolean = true,
+    autoAcceptTransfers: Boolean = false,
     onShowHiddenFoldersChange: (Boolean) -> Unit = {},
     onUseMaterialUiChange: (Boolean) -> Unit = {},
     onUseMaterialIconsChange: (Boolean) -> Unit = {},
+    onAutoAcceptTransfersChange: (Boolean) -> Unit = {},
     onThemeModeSelect: (AppThemeMode) -> Unit = {},
     onReceiveLocationSelected: (Uri?) -> Unit = {},
     onExternalModalLaunch: () -> Unit = {},
@@ -97,6 +101,12 @@ fun ProfileScreen(
     val isMaterialUi = LocalUseMaterialDesignUi.current
     var selectedAvatarIndex by remember(initialAvatarIndex) { mutableIntStateOf(initialAvatarIndex) }
 
+    var appearanceExpanded by rememberSaveable { mutableStateOf(false) }
+    var storageExpanded by rememberSaveable { mutableStateOf(isFirstLaunch) }
+    var pickerExpanded by rememberSaveable { mutableStateOf(false) }
+    var securityExpanded by rememberSaveable { mutableStateOf(false) }
+    var aboutExpanded by rememberSaveable { mutableStateOf(false) }
+
     val appVersionLabel = remember(context) {
         try {
             val pm = context.packageManager
@@ -106,9 +116,9 @@ fun ProfileScreen(
                 @Suppress("DEPRECATION")
                 pm.getPackageInfo(context.packageName, 0)
             }
-            "Version ${info.versionName ?: "1.0"}"
+            info.versionName?.takeIf { it.isNotBlank() }?.let { "Version $it" } ?: "Installed"
         } catch (_: Exception) {
-            "Version 1.0"
+            "Installed"
         }
     }
 
@@ -180,9 +190,9 @@ fun ProfileScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-                // Device Model Name (Read-only)
+                // Read-only Device Identity Pill
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "DEVICE NAME",
@@ -190,22 +200,44 @@ fun ProfileScreen(
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
                     )
-                    OutlinedTextField(
-                        value = initialName,
-                        onValueChange = {},
-                        enabled = false,
-                        readOnly = true,
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            disabledTextColor = colors.onSurface,
-                            disabledContainerColor = colors.surfaceVariant,
-                            disabledBorderColor = colors.outline.copy(alpha = if (isMaterialUi) 0.5f else 1f)
-                        ),
+                    val identityShape = RoundedCornerShape(if (isMaterialUi) 18.dp else 14.dp)
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("profile_name_input")
-                    )
+                            .clip(identityShape)
+                            .background(colors.surfaceVariant)
+                            .border(
+                                1.dp,
+                                colors.outline.copy(alpha = if (isMaterialUi) 0.35f else 1f),
+                                identityShape
+                            )
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .testTag("profile_name_input"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(colors.tertiary)
+                        )
+                        Text(
+                            text = initialName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "THIS DEVICE",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(22.dp))
@@ -292,7 +324,7 @@ fun ProfileScreen(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // Settings (direct cards, outside of folders)
+                // Settings organized into collapsible folders
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -305,7 +337,14 @@ fun ProfileScreen(
                     )
 
                     if (!isFirstLaunch) {
-                        SettingCard {
+                        SettingsFolderCard(
+                            title = "Appearance",
+                            subtitle = "${themeMode.label} theme • ${if (useMaterialUi) "Material 3" else "Classic"}",
+                            icon = AppIcons.Palette,
+                            expanded = appearanceExpanded,
+                            testTag = "settings_folder_appearance",
+                            onToggle = { appearanceExpanded = !appearanceExpanded }
+                        ) {
                             SettingToggleRow(
                                 title = "Material Design UI",
                                 subtitle = if (useMaterialUi) {
@@ -318,9 +357,7 @@ fun ProfileScreen(
                                 switchTag = "material_design_ui_switch",
                                 onCheckedChange = onUseMaterialUiChange
                             )
-                        }
 
-                        SettingCard {
                             SettingToggleRow(
                                 title = "Material Design Icon",
                                 subtitle = if (useMaterialIcons) {
@@ -333,135 +370,95 @@ fun ProfileScreen(
                                 switchTag = "material_design_icon_switch",
                                 onCheckedChange = onUseMaterialIconsChange
                             )
-                        }
 
-                        SettingCard {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.Palette,
-                                    contentDescription = "Theme",
-                                    tint = colors.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     text = "Theme",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = colors.onSurface
                                 )
-                            }
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(colors.surface)
-                                    .border(1.dp, colors.outline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-                                    .padding(5.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                AppThemeMode.entries.forEach { mode ->
-                                    val isSelected = mode == themeMode
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(
-                                                if (isSelected) colors.primaryContainer else Color.Transparent
-                                            )
-                                            .border(
-                                                width = if (isSelected) 1.5.dp else 1.dp,
-                                                color = if (isSelected) colors.primary else colors.outline.copy(alpha = 0.3f),
-                                                shape = RoundedCornerShape(10.dp)
-                                            )
-                                            .clickable(
-                                                role = Role.RadioButton,
-                                                onClickLabel = "Select ${mode.label} theme"
-                                            ) {
-                                                onThemeModeSelect(mode)
-                                            }
-                                            .semantics {
-                                                selected = isSelected
-                                            }
-                                            .testTag("theme_option_${mode.key}"),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.Center,
-                                            modifier = Modifier.padding(horizontal = 6.dp)
-                                        ) {
-                                            if (isSelected) {
-                                                Icon(
-                                                    imageVector = AppIcons.Check,
-                                                    contentDescription = null,
-                                                    tint = colors.onPrimaryContainer,
-                                                    modifier = Modifier.size(15.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(colors.surface)
+                                        .border(1.dp, colors.outline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                        .padding(5.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    AppThemeMode.entries.forEach { mode ->
+                                        val isSelected = mode == themeMode
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(
+                                                    if (isSelected) colors.primaryContainer else Color.Transparent
                                                 )
-                                                Spacer(modifier = Modifier.width(5.dp))
-                                            }
-                                            Text(
-                                                text = mode.label,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isSelected) {
-                                                    colors.onPrimaryContainer
-                                                } else {
-                                                    colors.onSurfaceVariant
+                                                .border(
+                                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                                    color = if (isSelected) colors.primary else colors.outline.copy(alpha = 0.3f),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                )
+                                                .clickable(
+                                                    role = Role.RadioButton,
+                                                    onClickLabel = "Select ${mode.label} theme"
+                                                ) {
+                                                    onThemeModeSelect(mode)
                                                 }
-                                            )
+                                                .semantics {
+                                                    selected = isSelected
+                                                }
+                                                .testTag("theme_option_${mode.key}"),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.Center,
+                                                modifier = Modifier.padding(horizontal = 6.dp)
+                                            ) {
+                                                if (isSelected) {
+                                                    Icon(
+                                                        imageVector = AppIcons.Check,
+                                                        contentDescription = null,
+                                                        tint = colors.onPrimaryContainer,
+                                                        modifier = Modifier.size(15.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(5.dp))
+                                                }
+                                                Text(
+                                                    text = mode.label,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (isSelected) {
+                                                        colors.onPrimaryContainer
+                                                    } else {
+                                                        colors.onSurfaceVariant
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-
-                        SettingCard {
-                            SettingToggleRow(
-                                title = "Show hidden folder",
-                                subtitle = if (showHiddenFolders) {
-                                    "Showing hidden folders & files"
-                                } else {
-                                    "Hidden folders & files are hidden"
-                                },
-                                icon = AppIcons.Visibility,
-                                checked = showHiddenFolders,
-                                switchTag = "show_hidden_folder_switch",
-                                onCheckedChange = onShowHiddenFoldersChange
-                            )
-                        }
                     }
 
-                    SettingCard {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.FolderOpen,
-                                contentDescription = "Storage Location",
-                                tint = colors.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Storage Location",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = colors.onSurface
-                                )
-                                Text(
-                                    text = "Received files save to",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.onSurfaceVariant
-                                )
-                            }
-                        }
-
+                    SettingsFolderCard(
+                        title = "Storage",
+                        subtitle = receiveLocationLabel,
+                        icon = AppIcons.FolderOpen,
+                        expanded = storageExpanded,
+                        testTag = "settings_folder_storage",
+                        onToggle = { storageExpanded = !storageExpanded }
+                    ) {
+                        Text(
+                            text = "Received files save to",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant
+                        )
                         Text(
                             text = receiveLocationLabel,
                             style = MaterialTheme.typography.bodyMedium,
@@ -518,9 +515,108 @@ fun ProfileScreen(
                             }
                         }
                     }
+
+                    if (!isFirstLaunch) {
+                        SettingsFolderCard(
+                            title = "File Picker",
+                            subtitle = if (showHiddenFolders) "Hidden folders visible" else "Hidden folders skipped",
+                            icon = AppIcons.Visibility,
+                            expanded = pickerExpanded,
+                            testTag = "settings_folder_picker",
+                            onToggle = { pickerExpanded = !pickerExpanded }
+                        ) {
+                            SettingToggleRow(
+                                title = "Show hidden folder",
+                                subtitle = if (showHiddenFolders) {
+                                    "Showing hidden folders & files"
+                                } else {
+                                    "Hidden folders & files are hidden"
+                                },
+                                icon = AppIcons.Visibility,
+                                checked = showHiddenFolders,
+                                switchTag = "show_hidden_folder_switch",
+                                onCheckedChange = onShowHiddenFoldersChange
+                            )
+                        }
+
+                        SettingsFolderCard(
+                            title = "Transfer & Security",
+                            subtitle = if (autoAcceptTransfers) "Auto-accept enabled" else "Ask before receiving",
+                            icon = AppIcons.Shield,
+                            expanded = securityExpanded,
+                            testTag = "settings_folder_security",
+                            onToggle = { securityExpanded = !securityExpanded }
+                        ) {
+                            SettingToggleRow(
+                                title = "Auto-accept incoming files",
+                                subtitle = if (autoAcceptTransfers) {
+                                    "Transfers start automatically without confirmation"
+                                } else {
+                                    "Show sender name, count & size before receiving"
+                                },
+                                icon = AppIcons.Shield,
+                                checked = autoAcceptTransfers,
+                                switchTag = "auto_accept_switch",
+                                onCheckedChange = onAutoAcceptTransfersChange
+                            )
+                            Text(
+                                text = "Every file is verified with a CRC32 checksum before finishing. No internet or cloud servers are used.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+
+                        SettingsFolderCard(
+                            title = "About",
+                            subtitle = appVersionLabel,
+                            icon = AppIcons.Info,
+                            expanded = aboutExpanded,
+                            testTag = "settings_folder_about",
+                            onToggle = { aboutExpanded = !aboutExpanded }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("me_app_info_footer"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                GlassBrandIcon(
+                                    badgeLabel = "MAX",
+                                    size = 48.dp,
+                                    description = stringResource(R.string.app_name)
+                                )
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.app_name),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("me_app_name")
+                                    )
+                                    Text(
+                                        text = appVersionLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.primary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.testTag("me_app_version")
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.developer_credit),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.onSurfaceVariant,
+                                        modifier = Modifier.testTag("developer_name_text")
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
-                // Save button + App Info footer inside scroll on Me screen
+                // Save button inside scroll on Me screen
                 if (!isFirstLaunch) {
                     Spacer(modifier = Modifier.height(22.dp))
 
@@ -548,60 +644,9 @@ fun ProfileScreen(
                             letterSpacing = 1.sp
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(if (isMaterialUi) 20.dp else 16.dp))
-                            .background(colors.surfaceVariant.copy(alpha = 0.85f))
-                            .then(
-                                if (isMaterialUi) {
-                                    Modifier
-                                } else {
-                                    Modifier.border(1.dp, colors.outline.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
-                                }
-                            )
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                            .testTag("me_app_info_footer"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        GlassBrandIcon(
-                            badgeLabel = "MAX",
-                            size = 48.dp,
-                            description = stringResource(R.string.app_name)
-                        )
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("me_app_name")
-                            )
-                            Text(
-                                text = appVersionLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.primary,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.testTag("me_app_version")
-                            )
-                            Text(
-                                text = stringResource(R.string.developer_credit),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant,
-                                modifier = Modifier.testTag("developer_name_text")
-                            )
-                        }
-                    }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(16.dp))
             }
 
             // Pinned bottom CONTINUE button on first launch
@@ -638,6 +683,94 @@ fun ProfileScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SettingsFolderCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    expanded: Boolean,
+    testTag: String,
+    onToggle: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val isMaterialUi = LocalUseMaterialDesignUi.current
+    val shape = RoundedCornerShape(if (isMaterialUi) 20.dp else 16.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surfaceVariant)
+            .border(
+                1.dp,
+                if (isMaterialUi) colors.outline.copy(alpha = 0.28f) else colors.outline,
+                shape
+            )
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 60.dp)
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.primaryContainer.copy(alpha = 0.7f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = colors.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = if (expanded) AppIcons.ExpandLess else AppIcons.ExpandMore,
+                contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(),
+            exit = shrinkVertically()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = content
+            )
         }
     }
 }
@@ -697,29 +830,4 @@ private fun SettingToggleRow(
             modifier = Modifier.testTag(switchTag)
         )
     }
-}
-
-@Composable
-private fun SettingCard(
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    val isMaterialUi = LocalUseMaterialDesignUi.current
-    val shape = RoundedCornerShape(if (isMaterialUi) 20.dp else 16.dp)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.surfaceVariant)
-            .then(
-                if (isMaterialUi) {
-                    Modifier.border(1.dp, colors.outline.copy(alpha = 0.28f), shape)
-                } else {
-                    Modifier.border(1.dp, colors.outline, shape)
-                }
-            )
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        content = content
-    )
 }

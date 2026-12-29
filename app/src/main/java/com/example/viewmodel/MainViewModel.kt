@@ -71,6 +71,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val isTransferActive: StateFlow<Boolean> = TransferSessionManager.isTransferActive
     val isTransferComplete: StateFlow<Boolean> = TransferSessionManager.isTransferComplete
     val transferError: StateFlow<String?> = TransferSessionManager.transferError
+    val incomingRequest = TransferSessionManager.incomingRequest
+
+    fun respondToIncomingRequest(accepted: Boolean) {
+        TransferSessionManager.respondToIncomingRequest(accepted)
+    }
 
     private val _connectingDeviceAddress = MutableStateFlow<String?>(null)
     val connectingDeviceAddress: StateFlow<String?> = _connectingDeviceAddress.asStateFlow()
@@ -162,6 +167,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
     val useMaterialIcons: StateFlow<Boolean> = _useMaterialIcons.asStateFlow()
 
+    private val _autoAcceptTransfers = MutableStateFlow(
+        prefs.getBoolean("auto_accept_transfers", false)
+    )
+    val autoAcceptTransfers: StateFlow<Boolean> = _autoAcceptTransfers.asStateFlow()
+
     fun openProfile() {
         TransferSessionManager.clearError()
         _currentScreen.value = AppScreen.PROFILE
@@ -185,6 +195,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updateUseMaterialIcons(enabled: Boolean) {
         _useMaterialIcons.value = enabled
         prefs.edit().putBoolean("use_material_icons", enabled).apply()
+    }
+
+    fun updateAutoAcceptTransfers(enabled: Boolean) {
+        _autoAcceptTransfers.value = enabled
+        prefs.edit().putBoolean("auto_accept_transfers", enabled).apply()
     }
 
     fun updateReceiveLocation(context: Context, treeUri: Uri?) {
@@ -277,7 +292,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         TempFileCacheManager.openSessionAsync(application, cleanStale = true)
-        preloadDeviceFilesOnStartup()
         TransferSessionManager.onTransferStartedUi = {
             _connectingDeviceAddress.value = null
             _currentScreen.value = AppScreen.TRANSFER
@@ -315,14 +329,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun preloadDeviceFilesOnStartup() {
-        ensureAppsAndApksLoaded(forceRefresh = false)
-        ensureFilesLoaded(forceRefresh = false)
-        refreshMediaPermissionAndLoad(forceRefresh = false)
-    }
-
     fun ensurePickerFilesLoaded() {
-        ensureAppsAndApksLoaded(forceRefresh = appsPreloadJob?.isActive != true)
+        ensureAppsAndApksLoaded(forceRefresh = false)
         ensureFilesLoaded(forceRefresh = false)
         refreshMediaPermissionAndLoad(forceRefresh = false)
     }
@@ -530,7 +538,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             var lastPeerDiscoveryAt = 0L
             var lastServiceDiscoveryAt = 0L
             var serviceWindowUntil = 0L
-            while (isActive && (_currentScreen.value == AppScreen.RADAR || _currentScreen.value == AppScreen.RECEIVE)) {
+            while (isActive &&
+                !TransferSessionManager.isTransferActive.value &&
+                (_currentScreen.value == AppScreen.RADAR || _currentScreen.value == AppScreen.RECEIVE)
+            ) {
                 val isReceive = _currentScreen.value == AppScreen.RECEIVE
                 val isRadar = _currentScreen.value == AppScreen.RADAR
                 val now = System.currentTimeMillis()
@@ -549,7 +560,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         )
                     }
-                } else if (isRadar && _connectingDeviceAddress.value == null && !TransferSessionManager.isTransferActive.value) {
+                } else if (isRadar && _connectingDeviceAddress.value == null) {
                     if (firstRun) {
                         bluetoothDiscoveryHelper.startScanning {
                             wifiDirectManager.requestPeers()
@@ -557,7 +568,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     val needsPeerRefresh = firstRun ||
                         (!wifiDirectManager.isDiscovering.value && now >= serviceWindowUntil) ||
-                        (now - lastPeerDiscoveryAt >= 22000L && now >= serviceWindowUntil)
+                        (now - lastPeerDiscoveryAt >= 25000L && now >= serviceWindowUntil)
 
                     if (needsPeerRefresh) {
                         firstRun = false
@@ -571,16 +582,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 }
                             }
                         )
-                    } else if (now - lastServiceDiscoveryAt >= 6000L) {
+                    } else if (now - lastServiceDiscoveryAt >= 8000L) {
                         // Query DNS-SD TXT records promptly for peer user names and avatar icons
                         lastServiceDiscoveryAt = now
                         serviceWindowUntil = now + 3500L
                         wifiDirectManager.discoverMiniShareServices()
                     }
-                } else if (isReceive && !TransferSessionManager.isTransferActive.value) {
+                } else if (isReceive) {
                     val needsReceiveRefresh = !wifiDirectManager.isDiscovering.value ||
                         (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU &&
-                            now - lastPeerDiscoveryAt >= 22000L)
+                            now - lastPeerDiscoveryAt >= 25000L)
                     if (needsReceiveRefresh) {
                         lastPeerDiscoveryAt = now
                         wifiDirectManager.startReceiveListening()
@@ -590,7 +601,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (_connectingDeviceAddress.value != null || isReceive) {
                     wifiDirectManager.requestConnectionInfo()
                 }
-                delay(2000L)
+                delay(if (_connectingDeviceAddress.value != null) 1800L else 3000L)
             }
         }
     }
@@ -771,7 +782,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             context = getApplication(),
             isGroupOwner = isGroupOwner,
             hostAddress = hostAddress,
-            files = _selectedFiles.value
+            files = _selectedFiles.value,
+            senderName = _userName.value
         ) {
             _connectingDeviceAddress.value = null
             _currentScreen.value = AppScreen.TRANSFER
@@ -782,9 +794,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         TransferSessionManager.startReceivingFiles(
             context = getApplication(),
             isGroupOwner = isGroupOwner,
-            hostAddress = hostAddress
+            hostAddress = hostAddress,
+            autoAccept = _autoAcceptTransfers.value
         ) {
             _currentScreen.value = AppScreen.TRANSFER
+        }
+    }
+
+    fun retryFailedTransfers() {
+        val failed = transferFiles.value
+            .filter {
+                (it.status == TransferStatus.FAILED || it.status == TransferStatus.CANCELLED) &&
+                    !it.uriString.isNullOrBlank()
+            }
+            .map {
+                it.copy(
+                    transferredBytes = 0L,
+                    status = TransferStatus.PENDING,
+                    errorNote = null
+                )
+            }
+        if (failed.isNotEmpty()) {
+            onFileItemsPicked(failed)
         }
     }
 
@@ -804,14 +835,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (TransferSessionManager.isTransferActive.value) {
             _currentScreen.value = AppScreen.TRANSFER
         }
-        TempFileCacheManager.openSession(getApplication(), cleanStale = false)
+        TempFileCacheManager.openSessionAsync(getApplication(), cleanStale = false)
         wifiDirectManager.ensureRegistered()
-        ensurePickerFilesLoaded()
-        persistTempCache(includeMedia = true, includeFiles = true, includeApps = true)
+        if (_currentScreen.value == AppScreen.FILE_PICKER) {
+            ensurePickerFilesLoaded()
+        }
     }
 
     fun onAppBackgrounded() {
         TransferSessionManager.isAppInBackground = true
+        mediaPreloadJob?.cancel()
+        filesPreloadJob?.cancel()
+        appsPreloadJob?.cancel()
         cacheBuildJob?.cancel()
         PickerThumbnailCache.clearMemoryCache()
         if (TransferSessionManager.isTransferActive.value) {
@@ -847,6 +882,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         super.onCleared()
         TransferSessionManager.onTransferStartedUi = null
         TransferSessionManager.onTransferFinishedInBackground = null
+        mediaPreloadJob?.cancel()
+        filesPreloadJob?.cancel()
+        appsPreloadJob?.cancel()
         cacheBuildJob?.cancel()
         stopDiscoveryLoop()
         if (!TransferSessionManager.isTransferActive.value) {

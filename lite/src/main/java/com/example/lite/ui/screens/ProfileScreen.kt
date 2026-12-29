@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,17 +21,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -57,6 +64,8 @@ fun ProfileScreen(
     isFirstLaunch: Boolean,
     receiveLocationLabel: String = "Downloads/Max Lite",
     hasCustomReceiveLocation: Boolean = false,
+    autoAcceptTransfers: Boolean = false,
+    onAutoAcceptTransfersChange: (Boolean) -> Unit = {},
     onReceiveLocationSelected: (Uri?) -> Unit = {},
     onExternalModalLaunch: () -> Unit = {},
     onBackClick: (() -> Unit)? = null,
@@ -64,6 +73,10 @@ fun ProfileScreen(
 ) {
     val context = LocalContext.current
     val colors = LiteTheme.colors
+
+    var storageExpanded by rememberSaveable { mutableStateOf(isFirstLaunch) }
+    var securityExpanded by rememberSaveable { mutableStateOf(false) }
+    var aboutExpanded by rememberSaveable { mutableStateOf(false) }
 
     val appVersionLabel = remember(context) {
         try {
@@ -74,9 +87,9 @@ fun ProfileScreen(
                 @Suppress("DEPRECATION")
                 pm.getPackageInfo(context.packageName, 0)
             }
-            "Version ${info.versionName ?: "1.0"}"
+            info.versionName?.takeIf { it.isNotBlank() }?.let { "Version $it" } ?: "Installed"
         } catch (_: Exception) {
-            "Version 1.0"
+            "Installed"
         }
     }
 
@@ -147,7 +160,7 @@ fun ProfileScreen(
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
                     )
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 52.dp)
@@ -156,14 +169,28 @@ fun ProfileScreen(
                             .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
                             .padding(horizontal = 14.dp, vertical = 14.dp)
                             .testTag("profile_name_input"),
-                        contentAlignment = Alignment.CenterStart
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(colors.tertiary)
+                        )
                         LiteText(
                             text = initialName,
                             style = LiteTheme.typography.titleMedium,
                             color = colors.onSurface,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        LiteText(
+                            text = "THIS DEVICE",
+                            style = LiteTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            color = colors.onSurfaceVariant
                         )
                     }
                 }
@@ -181,32 +208,19 @@ fun ProfileScreen(
                         modifier = Modifier.padding(start = 4.dp)
                     )
 
-                    SettingCard {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            LiteIcon(
-                                imageVector = AppIcons.FolderOpen,
-                                contentDescription = "Storage Location",
-                                tint = colors.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                LiteText(
-                                    text = "Storage Location",
-                                    style = LiteTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = colors.onSurface
-                                )
-                                LiteText(
-                                    text = "Received files save to",
-                                    style = LiteTheme.typography.labelSmall,
-                                    color = colors.onSurfaceVariant
-                                )
-                            }
-                        }
-
+                    SettingsFolderCard(
+                        title = "Storage",
+                        subtitle = receiveLocationLabel,
+                        icon = AppIcons.FolderOpen,
+                        expanded = storageExpanded,
+                        testTag = "settings_folder_storage",
+                        onToggle = { storageExpanded = !storageExpanded }
+                    ) {
+                        LiteText(
+                            text = "Received files save to",
+                            style = LiteTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant
+                        )
                         LiteText(
                             text = receiveLocationLabel,
                             style = LiteTheme.typography.bodyMedium,
@@ -257,61 +271,123 @@ fun ProfileScreen(
                             }
                         }
                     }
-                }
 
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            if (!isFirstLaunch) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 560.dp)
-                        .padding(horizontal = 20.dp, vertical = 16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(colors.surfaceVariant)
-                            .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                            .testTag("me_app_info_footer"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        GlassBrandIcon(
-                            badgeLabel = "LITE",
-                            size = 48.dp,
-                            description = stringResource(R.string.app_name)
-                        )
-
-                        Column(modifier = Modifier.weight(1f)) {
+                    if (!isFirstLaunch) {
+                        SettingsFolderCard(
+                            title = "Transfer & Security",
+                            subtitle = if (autoAcceptTransfers) "Auto-accept enabled" else "Ask before receiving",
+                            icon = AppIcons.Shield,
+                            expanded = securityExpanded,
+                            testTag = "settings_folder_security",
+                            onToggle = { securityExpanded = !securityExpanded }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onAutoAcceptTransfersChange(!autoAcceptTransfers) }
+                                    .padding(vertical = 4.dp)
+                                    .testTag("auto_accept_switch"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 10.dp)
+                                ) {
+                                    LiteText(
+                                        text = "Auto-accept incoming files",
+                                        style = LiteTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.onSurface
+                                    )
+                                    LiteText(
+                                        text = if (autoAcceptTransfers) {
+                                            "Transfers start automatically"
+                                        } else {
+                                            "Ask sender, count & size first"
+                                        },
+                                        style = LiteTheme.typography.labelSmall,
+                                        color = colors.onSurfaceVariant,
+                                        maxLines = 2
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(48.dp)
+                                        .height(28.dp)
+                                        .clip(CircleShape)
+                                        .background(if (autoAcceptTransfers) colors.primary else colors.outline),
+                                    contentAlignment = if (autoAcceptTransfers) Alignment.CenterEnd else Alignment.CenterStart
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(3.dp)
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(if (autoAcceptTransfers) colors.onPrimary else colors.onSurfaceVariant)
+                                    )
+                                }
+                            }
                             LiteText(
-                                text = stringResource(R.string.app_name),
-                                style = LiteTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("me_app_name")
-                            )
-                            LiteText(
-                                text = stringResource(R.string.developer_name),
+                                text = "Every file is verified with a CRC32 checksum before finishing. Offline only.",
                                 style = LiteTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant,
-                                modifier = Modifier.testTag("developer_name_text")
+                                color = colors.onSurfaceVariant
                             )
-                            LiteText(
-                                text = appVersionLabel,
-                                style = LiteTheme.typography.labelSmall,
-                                color = colors.primary,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.testTag("me_app_version")
-                            )
+                        }
+
+                        SettingsFolderCard(
+                            title = "About",
+                            subtitle = appVersionLabel,
+                            icon = AppIcons.Info,
+                            expanded = aboutExpanded,
+                            testTag = "settings_folder_about",
+                            onToggle = { aboutExpanded = !aboutExpanded }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("me_app_info_footer"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                GlassBrandIcon(
+                                    badgeLabel = "LITE",
+                                    size = 48.dp,
+                                    description = stringResource(R.string.app_name)
+                                )
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    LiteText(
+                                        text = stringResource(R.string.app_name),
+                                        style = LiteTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("me_app_name")
+                                    )
+                                    LiteText(
+                                        text = stringResource(R.string.developer_name),
+                                        style = LiteTheme.typography.labelSmall,
+                                        color = colors.onSurfaceVariant,
+                                        modifier = Modifier.testTag("developer_name_text")
+                                    )
+                                    LiteText(
+                                        text = appVersionLabel,
+                                        style = LiteTheme.typography.labelSmall,
+                                        color = colors.primary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.testTag("me_app_version")
+                                    )
+                                }
+                            }
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(16.dp))
             }
 
             if (isFirstLaunch) {
@@ -348,7 +424,13 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun SettingCard(
+private fun SettingsFolderCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    expanded: Boolean,
+    testTag: String,
+    onToggle: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = LiteTheme.colors
@@ -359,8 +441,63 @@ private fun SettingCard(
             .clip(shape)
             .background(colors.surfaceVariant)
             .border(1.dp, colors.outline, shape)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        content = content
-    )
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 60.dp)
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                LiteIcon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = colors.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                LiteText(
+                    text = title,
+                    style = LiteTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                LiteText(
+                    text = subtitle,
+                    style = LiteTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            LiteIcon(
+                imageVector = if (expanded) AppIcons.ExpandLess else AppIcons.ExpandMore,
+                contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        if (expanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = content
+            )
+        }
+    }
 }

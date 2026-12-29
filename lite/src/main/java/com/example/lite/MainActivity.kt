@@ -62,6 +62,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lite.model.AppScreen
 import com.example.lite.transfer.AppApkSharer
+import com.example.lite.transfer.FileOpener
 import com.example.lite.ui.components.KeepScreenOnEffect
 import com.example.lite.ui.components.LiteDialog
 import com.example.lite.ui.components.LiteText
@@ -280,8 +281,6 @@ fun MainAppContent(
     incomingSharedUris: List<Uri> = emptyList(),
     onConsumeSharedUris: () -> Unit = {}
 ) {
-    KeepScreenOnEffect()
-
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -312,6 +311,8 @@ fun MainAppContent(
     val connectingDeviceAddress by viewModel.connectingDeviceAddress.collectAsStateWithLifecycle()
     val receiveLocationUri by viewModel.receiveLocationUri.collectAsStateWithLifecycle()
     val receiveLocationLabel by viewModel.receiveLocationLabel.collectAsStateWithLifecycle()
+    val autoAcceptTransfers by viewModel.autoAcceptTransfers.collectAsStateWithLifecycle()
+    val incomingRequest by viewModel.incomingRequest.collectAsStateWithLifecycle()
 
     var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var awaitingExternalModal by remember { mutableStateOf(false) }
@@ -676,6 +677,20 @@ fun MainAppContent(
         )
     }
 
+    incomingRequest?.let { request ->
+        val noun = if (request.fileCount == 1) "file" else "files"
+        LiteDialog(
+            title = "INCOMING TRANSFER",
+            message = "${request.senderName} wants to send ${request.fileCount} $noun (${request.formattedTotal}).",
+            confirmText = "ACCEPT",
+            dismissText = "DECLINE",
+            confirmTestTag = "accept_transfer_button",
+            dismissTestTag = "decline_transfer_button",
+            onConfirm = { viewModel.respondToIncomingRequest(true) },
+            onDismiss = { viewModel.respondToIncomingRequest(false) }
+        )
+    }
+
     val colors = LiteTheme.colors
 
     Crossfade(
@@ -707,6 +722,8 @@ fun MainAppContent(
                     isFirstLaunch = !isProfileCompleted,
                     receiveLocationLabel = receiveLocationLabel,
                     hasCustomReceiveLocation = !receiveLocationUri.isNullOrBlank(),
+                    autoAcceptTransfers = autoAcceptTransfers,
+                    onAutoAcceptTransfersChange = { viewModel.updateAutoAcceptTransfers(it) },
                     onReceiveLocationSelected = { treeUri ->
                         viewModel.updateReceiveLocation(context, treeUri)
                     },
@@ -735,8 +752,7 @@ fun MainAppContent(
                                 isSharingApp = false
                                 if (result.isFailure) {
                                     awaitingExternalModal = false
-                                    bannerMessage = result.exceptionOrNull()?.localizedMessage
-                                        ?: "Unable to share app APK"
+                                    bannerMessage = "Unable to share app APK"
                                 }
                             }
                         }
@@ -754,6 +770,7 @@ fun MainAppContent(
             }
 
             AppScreen.RADAR -> {
+                KeepScreenOnEffect()
                 BackHandler {
                     viewModel.resetToHome()
                 }
@@ -772,6 +789,7 @@ fun MainAppContent(
             }
 
             AppScreen.RECEIVE -> {
+                KeepScreenOnEffect()
                 BackHandler {
                     viewModel.resetToHome()
                 }
@@ -784,6 +802,9 @@ fun MainAppContent(
             }
 
             AppScreen.TRANSFER -> {
+                if (isTransferActive && !isTransferComplete) {
+                    KeepScreenOnEffect()
+                }
                 BackHandler {
                     if (isTransferComplete || !isTransferActive) {
                         viewModel.resetToHome()
@@ -799,7 +820,23 @@ fun MainAppContent(
                     isComplete = isTransferComplete,
                     onCancelFile = { fileId -> viewModel.cancelTransferringFile(fileId) },
                     onCancelAll = { viewModel.resetToHome() },
-                    onDone = { viewModel.resetToHome() }
+                    onDone = { viewModel.resetToHome() },
+                    onOpenFile = { fileItem ->
+                        val result = FileOpener.openFile(context, fileItem)
+                        if (result.isFailure) {
+                            val err = result.exceptionOrNull()
+                            bannerMessage = if (err is android.content.ActivityNotFoundException) {
+                                "No app found to open this file"
+                            } else {
+                                err?.message ?: "Unable to open this file"
+                            }
+                        }
+                    },
+                    onRetryFailed = {
+                        requestActionWithPermissionsAndSettings {
+                            viewModel.retryFailedTransfers()
+                        }
+                    }
                 )
             }
         }

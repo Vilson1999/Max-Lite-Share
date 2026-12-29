@@ -6,6 +6,15 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
+    <!-- Center and inset artwork inside Android adaptive icon 66dp safe zone (max radius ~28dp from 54,54) -->
+    <group
+        android:pivotX="53.29"
+        android:pivotY="57.49"
+        android:scaleX="0.82"
+        android:scaleY="0.82"
+        android:translateX="0.71"
+        android:translateY="-3.49">
+
     <!-- Left tilted blue phone (exact proportions centered at 40.74, 44.14, -9.5 deg) -->
     <group
         android:pivotX="40.74"
@@ -298,6 +307,8 @@
         android:strokeLineJoin="round"
         android:strokeWidth="0.92"
         android:pathData="M 47.42,79.40 L 47.42,82.65 L 49.52,82.65 M 50.92,79.40 L 50.92,82.65 M 52.32,79.40 L 55.12,79.40 M 53.72,79.40 L 53.72,82.65 M 59.22,79.40 L 56.72,79.40 L 56.72,82.65 L 59.22,82.65 M 56.72,81.02 L 58.72,81.02" />
+
+    </group>
 
     <!-- Subtle curved upper Glass UI lens sheen -->
     <path android:pathData="M 16,16 L 92,16 L 92,43 C 66,53 40,34 16,47 Z">

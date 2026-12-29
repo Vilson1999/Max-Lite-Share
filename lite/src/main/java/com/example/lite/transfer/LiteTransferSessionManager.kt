@@ -5,8 +5,10 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
 import com.example.lite.model.FileItem
+import com.example.lite.model.IncomingTransferRequest
 import com.example.lite.model.TransferDirection
 import com.example.lite.model.TransferStats
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,6 +45,18 @@ object LiteTransferSessionManager {
     private val _transferError = MutableStateFlow<String?>(null)
     val transferError: StateFlow<String?> = _transferError.asStateFlow()
 
+    private val _incomingRequest = MutableStateFlow<IncomingTransferRequest?>(null)
+    val incomingRequest: StateFlow<IncomingTransferRequest?> = _incomingRequest.asStateFlow()
+
+    @Volatile
+    private var pendingIncomingDecision: CompletableDeferred<Boolean>? = null
+
+    fun respondToIncomingRequest(accepted: Boolean) {
+        _incomingRequest.value = null
+        pendingIncomingDecision?.complete(accepted)
+        pendingIncomingDecision = null
+    }
+
     @Volatile
     var isAppInBackground: Boolean = false
 
@@ -74,6 +88,7 @@ object LiteTransferSessionManager {
         isGroupOwner: Boolean,
         hostAddress: String,
         files: List<FileItem>,
+        senderName: String = "Nearby device",
         onStarted: () -> Unit
     ) {
         val appContext = context.applicationContext
@@ -93,6 +108,7 @@ object LiteTransferSessionManager {
                 isGroupOwner = isGroupOwner,
                 hostAddress = hostAddress,
                 files = files,
+                senderName = senderName,
                 onTransferStarted = { startedFiles, stats ->
                     _transferFiles.value = startedFiles
                     _transferStats.value = stats
@@ -103,6 +119,11 @@ object LiteTransferSessionManager {
                     _transferStats.value = stats
                 },
                 onComplete = { success, errorMsg ->
+                    pendingIncomingDecision?.complete(false)
+                    pendingIncomingDecision = null
+                    _incomingRequest.value = null
+                    activeEngine = null
+                    transferJob = null
                     _isTransferActive.value = false
                     _isTransferComplete.value = success
                     _transferError.value = errorMsg
@@ -119,6 +140,7 @@ object LiteTransferSessionManager {
         context: Context,
         isGroupOwner: Boolean,
         hostAddress: String,
+        autoAccept: Boolean = false,
         onStarted: () -> Unit
     ) {
         val appContext = context.applicationContext
@@ -129,6 +151,7 @@ object LiteTransferSessionManager {
         _isTransferComplete.value = false
         _isTransferActive.value = true
         _transferError.value = null
+        _incomingRequest.value = null
 
         acquireTransferLocks(appContext)
         onStarted()
@@ -137,6 +160,23 @@ object LiteTransferSessionManager {
             engine.receiveFiles(
                 isGroupOwner = isGroupOwner,
                 hostAddress = hostAddress,
+                onConfirmIncoming = { request ->
+                    if (autoAccept) {
+                        true
+                    } else {
+                        val deferred = CompletableDeferred<Boolean>()
+                        pendingIncomingDecision = deferred
+                        _incomingRequest.value = request
+                        try {
+                            deferred.await()
+                        } finally {
+                            if (pendingIncomingDecision === deferred) {
+                                pendingIncomingDecision = null
+                                _incomingRequest.value = null
+                            }
+                        }
+                    }
+                },
                 onTransferStarted = { receivedFiles, stats ->
                     _transferFiles.value = receivedFiles
                     _transferStats.value = stats
@@ -147,6 +187,11 @@ object LiteTransferSessionManager {
                     _transferStats.value = stats
                 },
                 onComplete = { success, errorMsg ->
+                    pendingIncomingDecision?.complete(false)
+                    pendingIncomingDecision = null
+                    _incomingRequest.value = null
+                    activeEngine = null
+                    transferJob = null
                     _isTransferActive.value = false
                     _isTransferComplete.value = success
                     _transferError.value = errorMsg
@@ -164,6 +209,9 @@ object LiteTransferSessionManager {
     }
 
     fun cancelAllTransfers(@Suppress("UNUSED_PARAMETER") context: Context) {
+        pendingIncomingDecision?.complete(false)
+        pendingIncomingDecision = null
+        _incomingRequest.value = null
         transferJob?.cancel()
         transferJob = null
         activeEngine?.stopTransfer()
@@ -199,7 +247,7 @@ object LiteTransferSessionManager {
                 }
             }
             if (wakeLock?.isHeld == false) {
-                wakeLock?.acquire(15 * 60 * 1000L)
+                wakeLock?.acquire(10 * 60 * 1000L)
             }
         } catch (_: Exception) {}
 

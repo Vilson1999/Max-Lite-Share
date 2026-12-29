@@ -3,4 +3,13 @@
     <cache-path
         name="shared_apk"
         path="shared_apk/" />
+    <external-path
+        name="downloads"
+        path="Download/" />
+    <external-files-path
+        name="received_external"
+        path="Download/" />
+    <files-path
+        name="received_internal_lite"
+        path="Max Lite/" />
 </paths>

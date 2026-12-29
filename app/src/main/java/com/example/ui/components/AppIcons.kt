@@ -364,6 +364,63 @@ object AppIcons {
     private val ClassicStyle: ImageVector by lazy { MaterialStyle }
     private val ClassicWidgets: ImageVector by lazy { MaterialWidgets }
 
+    val Search: ImageVector by lazy {
+        vectorIcon(
+            name = "Search",
+            pathData = "M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.11 16,9.5 16,5.91 13.09,3 9.5,3S3,5.91 3,9.5 5.91,16 9.5,16c1.61,0 3.09,-0.59 4.23,-1.57l0.27,0.28v0.79l5,4.99L20.49,19l-4.99,-5zM9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14z"
+        )
+    }
+
+    val ExpandMore: ImageVector by lazy {
+        vectorIcon(
+            name = "ExpandMore",
+            pathData = "M16.59,8.59L12,13.17 7.41,8.59 6,10l6,6 6,-6z"
+        )
+    }
+
+    val ExpandLess: ImageVector by lazy {
+        vectorIcon(
+            name = "ExpandLess",
+            pathData = "M12,8l-6,6 1.41,1.41L12,10.83l4.59,4.58L18,14z"
+        )
+    }
+
+    val Refresh: ImageVector by lazy {
+        vectorIcon(
+            name = "Refresh",
+            pathData = "M17.65,6.35C16.2,4.9 14.21,4 12,4c-4.42,0 -7.99,3.58 -7.99,8s3.57,8 7.99,8c3.73,0 6.84,-2.55 7.73,-6h-2.08c-0.82,2.33 -3.04,4 -5.65,4 -3.31,0 -6,-2.69 -6,-6s2.69,-6 6,-6c1.66,0 3.14,0.69 4.22,1.78L13,11h7V4l-2.35,2.35z"
+        )
+    }
+
+    val OpenInNew: ImageVector by lazy {
+        vectorIcon(
+            name = "OpenInNew",
+            pathData = "M19,19H5V5h7V3H5c-1.11,0 -2,0.9 -2,2v14c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2v-7h-2v7zM14,3v2h3.59l-9.83,9.83 1.41,1.41L19,6.41V10h2V3h-7z",
+            autoMirror = true
+        )
+    }
+
+    val Shield: ImageVector by lazy {
+        vectorIcon(
+            name = "Shield",
+            pathData = "M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12V5l-9,-4zM10,17l-4,-4 1.41,-1.41L10,14.17l6.59,-6.59L18,9l-8,8z"
+        )
+    }
+
+    val Sort: ImageVector by lazy {
+        vectorIcon(
+            name = "Sort",
+            pathData = "M3,18h6v-2H3v2zM3,6v2h18V6H3zm0,7h12v-2H3v2z"
+        )
+    }
+
+    val Info: ImageVector by lazy {
+        vectorIcon(
+            name = "Info",
+            pathData = "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zm1,15h-2v-6h2v6zm0,-8h-2V7h2v2z"
+        )
+    }
+
     private fun vectorIcon(
         name: String,
         pathData: String,
